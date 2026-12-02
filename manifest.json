@@ -16,19 +16,19 @@
   ],
 
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "src/background.js"
   },
 
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
       "js": [
-        "defaults.js",
-        "extractor.js",
-        "markdown.js",
-        "styles.js",
-        "panel.js",
-        "content.js"
+        "src/shared/defaults.js",
+        "src/content/extractor.js",
+        "src/content/markdown.js",
+        "src/content/styles.js",
+        "src/content/panel.js",
+        "src/content/content.js"
       ],
       "run_at": "document_idle",
       "all_frames": false,
@@ -49,21 +49,21 @@
   "action": {
     "default_title": "网页 AI 浮窗助手",
     "default_icon": {
-      "16": "icons/16.png",
-      "48": "icons/48.png",
-      "128": "icons/128.png"
+      "16": "assets/icons/16.png",
+      "48": "assets/icons/48.png",
+      "128": "assets/icons/128.png"
     }
   },
 
   "options_ui": {
-    "page": "options.html",
+    "page": "src/options/options.html",
     "open_in_tab": true
   },
 
   "icons": {
-    "16": "icons/16.png",
-    "48": "icons/48.png",
-    "128": "icons/128.png"
+    "16": "assets/icons/16.png",
+    "48": "assets/icons/48.png",
+    "128": "assets/icons/128.png"
   },
 
   "content_security_policy": {

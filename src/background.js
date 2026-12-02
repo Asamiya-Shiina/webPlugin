@@ -1,5 +1,5 @@
 // Background Service Worker
-importScripts('defaults.js');
+importScripts('shared/defaults.js');
 
 const DEFAULTS = self.WP_DEFAULTS;
 const ports = new Map(); // tabId -> port

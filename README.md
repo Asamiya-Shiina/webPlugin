@@ -96,6 +96,21 @@ node tools/local-bridge.js
 
 保持桥接进程运行后，在设置页勾选“启用本地 CLI”，再选择 Claude Code 或 dsh。开启后，浮窗中的对话、选区、全文和截图 OCR 都通过本地 CLI 执行；关闭开关后则恢复使用配置的 API。桥接服务会继承设置中的工作目录，并支持点击终止按钮结束当前 CLI 进程。截图 OCR 会将临时图片文件路径传给 CLI，任务结束后自动清理。
 
+## 项目结构
+
+```text
+manifest.json
+src/
+  background.js       # 扩展后台服务
+  shared/             # 前后台共用配置
+  content/            # 页面内容脚本、浮窗和样式
+  options/            # 设置页
+assets/icons/         # 扩展图标
+tools/                # 本地桥接服务和辅助脚本
+tests/                # 手工测试页面
+Temp/                 # 本地运行时临时文件
+```
+
 ## 配置说明
 
 ### API 地址示例
