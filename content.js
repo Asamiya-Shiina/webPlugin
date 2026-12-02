@@ -16,10 +16,14 @@
 
   // 当前流 ID
   let currentStreamId = null;
+  let regionSelector = null;
+  let ocrBuffer = '';
 
   // 焦点保存
   let savedFocus = null;
   let panelFocusLock = false;
+  let pageSelectionStyle = null;
+  let pageSelectionEnabled = false;
 
   // === 初始化 ===
 
@@ -41,6 +45,8 @@
     WP.onStopGeneration = handleStopGeneration;
     WP.onPanelClosed = handlePanelClosed;
     WP.onPanelActivated = handlePanelActivated;
+    WP.onSelectionModeSelected = handleSelectionModeSelected;
+    WP.onScreenshotModeSelected = handleScreenshotModeSelected;
     installFocusGuard();
 
     // 建立 Port 连接
@@ -58,8 +64,57 @@
 
   function handlePanelClosed() {
     panelFocusLock = false;
+    disablePageSelection();
     console.log('[WP] savedFocus:', savedFocus);
     restorePageFocus();
+  }
+
+  function handleSelectionModeSelected(enabled) {
+    if (enabled) {
+      enablePageSelection();
+    } else {
+      disablePageSelection();
+    }
+  }
+
+  function enablePageSelection() {
+    if (pageSelectionEnabled) return;
+
+    pageSelectionEnabled = true;
+    pageSelectionStyle = document.createElement('style');
+    pageSelectionStyle.id = 'wp-force-page-selection';
+    pageSelectionStyle.textContent = [
+      'html.wp-force-page-selection,',
+      'html.wp-force-page-selection body,',
+      'html.wp-force-page-selection *:not(#webplugin-floating-root) {',
+      '  user-select: text !important;',
+      '  -webkit-user-select: text !important;',
+      '}'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(pageSelectionStyle);
+    document.documentElement.classList.add('wp-force-page-selection');
+
+    window.addEventListener('selectstart', stopPageSelectionBlocker, true);
+    document.addEventListener('selectstart', stopPageSelectionBlocker, true);
+  }
+
+  function disablePageSelection() {
+    if (!pageSelectionEnabled) return;
+
+    pageSelectionEnabled = false;
+    window.removeEventListener('selectstart', stopPageSelectionBlocker, true);
+    document.removeEventListener('selectstart', stopPageSelectionBlocker, true);
+    document.documentElement.classList.remove('wp-force-page-selection');
+    pageSelectionStyle?.remove();
+    pageSelectionStyle = null;
+  }
+
+  function stopPageSelectionBlocker(event) {
+    if (!pageSelectionEnabled) return;
+
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    if (host && path.includes(host)) return;
+    event.stopImmediatePropagation();
   }
 
   function installFocusGuard() {
@@ -255,6 +310,30 @@
           currentStreamId = null;
         }
         break;
+
+      case 'wp:ocr-chunk':
+        if (msg.id === currentStreamId) {
+          ocrBuffer += msg.text || '';
+        }
+        break;
+
+      case 'wp:ocr-done':
+        if (msg.id === currentStreamId) {
+          if (msg.reason === 'aborted') {
+            ocrBuffer = '';
+            currentStreamId = null;
+            WP.panel.setBusy(false, '');
+          } else {
+            handleOcrDone();
+          }
+        }
+        break;
+
+      case 'wp:ocr-error':
+        if (msg.id === currentStreamId) {
+          handleOcrError(msg.message);
+        }
+        break;
     }
   }
 
@@ -317,9 +396,186 @@
     }
   }
 
+  function handleScreenshotModeSelected() {
+    if (regionSelector || currentStreamId) return;
+    const id = generateId();
+    currentStreamId = id;
+    startRegionSelection('', id);
+  }
+  function startRegionSelection(text, id) {
+    cancelRegionSelection();
+    currentStreamId = id;
+    WP.panel.setBusy(true, '请拖拽选择截图区域，按 Esc 取消');
+
+    const overlay = document.createElement('div');
+    overlay.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:2147483647',
+      'cursor:crosshair',
+      'background:rgba(15,23,42,0.12)',
+      'user-select:none',
+      '-webkit-user-select:none'
+    ].join(';');
+
+    const tip = document.createElement('div');
+    tip.textContent = '拖拽选择截图区域，按 Esc 取消';
+    tip.style.cssText = [
+      'position:fixed',
+      'top:20px',
+      'left:50%',
+      'transform:translateX(-50%)',
+      'padding:8px 14px',
+      'border-radius:8px',
+      'background:#111827',
+      'color:#fff',
+      'font:14px/1.4 sans-serif',
+      'box-shadow:0 4px 16px rgba(0,0,0,0.25)',
+      'pointer-events:none'
+    ].join(';');
+
+    const box = document.createElement('div');
+    box.style.cssText = [
+      'position:fixed',
+      'display:none',
+      'border:2px solid #667eea',
+      'background:rgba(102,126,234,0.12)',
+      'box-shadow:0 0 0 9999px rgba(15,23,42,0.28)',
+      'pointer-events:none'
+    ].join(';');
+
+    overlay.appendChild(tip);
+    overlay.appendChild(box);
+    document.documentElement.appendChild(overlay);
+
+    let startX = 0;
+    let startY = 0;
+    let selecting = false;
+
+    const updateBox = (x, y) => {
+      const left = Math.min(startX, x);
+      const top = Math.min(startY, y);
+      const width = Math.abs(x - startX);
+      const height = Math.abs(y - startY);
+      box.style.display = 'block';
+      box.style.left = left + 'px';
+      box.style.top = top + 'px';
+      box.style.width = width + 'px';
+      box.style.height = height + 'px';
+      return { left, top, width, height };
+    };
+
+    const cleanup = () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      overlay.removeEventListener('pointerdown', onPointerDown);
+      overlay.removeEventListener('pointermove', onPointerMove);
+      overlay.removeEventListener('pointerup', onPointerUp);
+      overlay.remove();
+      regionSelector = null;
+    };
+
+    const cancel = () => {
+      cleanup();
+      delete window.__WP_PENDING_SCREENSHOT;
+      currentStreamId = null;
+      WP.panel.setBusy(false, '');
+      WP.panel.focusInput();
+    };
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+      }
+    };
+
+    const onPointerDown = (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      startX = event.clientX;
+      startY = event.clientY;
+      selecting = true;
+      overlay.setPointerCapture?.(event.pointerId);
+      updateBox(startX, startY);
+    };
+
+    const onPointerMove = (event) => {
+      if (!selecting) return;
+      event.preventDefault();
+      updateBox(event.clientX, event.clientY);
+    };
+
+    const onPointerUp = (event) => {
+      if (!selecting) return;
+      event.preventDefault();
+      selecting = false;
+      const rect = updateBox(event.clientX, event.clientY);
+      if (rect.width < 4 || rect.height < 4) return;
+
+      cleanup();
+      window.__WP_PENDING_SCREENSHOT = {
+        id,
+        text,
+        rect: {
+          x: rect.left,
+          y: rect.top,
+          width: rect.width,
+          height: rect.height,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight
+        }
+      };
+      WP.panel.setBusy(true, '正在截图...');
+      sendToBackground({ type: 'wp:screenshot', id });
+    };
+
+    overlay.addEventListener('pointerdown', onPointerDown);
+    overlay.addEventListener('pointermove', onPointerMove);
+    overlay.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('keydown', onKeyDown, true);
+    regionSelector = { cancel };
+  }
+
+  function cancelRegionSelection() {
+    if (regionSelector) {
+      regionSelector.cancel();
+    }
+  }
+
+  function handleOcrDone() {
+    const text = ocrBuffer.trim();
+    ocrBuffer = '';
+    currentStreamId = null;
+
+    if (!text) {
+      WP.panel.showError('OCR 未识别到文字');
+      return;
+    }
+
+    WP.panel.setMode('chat');
+    WP.panel.setBusy(false, 'OCR 完成，请确认后发送');
+    WP.panel.setInputText(text);
+    WP.panel.focusInput();
+  }
+
+  function handleOcrError(message) {
+    ocrBuffer = '';
+    currentStreamId = null;
+    WP.panel.showError('OCR 失败：' + message);
+  }
   // === 消息发送 ===
 
   function handleSendMessage({ text, mode, contextInfo }) {
+    if (mode === 'screenshot') {
+      if (!regionSelector && !currentStreamId) {
+        const id = generateId();
+        currentStreamId = id;
+        startRegionSelection(text, id);
+      }
+      return;
+    }
+
     // 生成 stream ID
     currentStreamId = generateId();
 
@@ -330,15 +586,6 @@
       userContent = `${contextInfo}\n\n---\n\n${text}`;
     } else if (mode === 'fullpage' && contextInfo) {
       userContent = `${contextInfo}\n\n---\n\n${text}`;
-    } else if (mode === 'screenshot') {
-      // 请求截图（异步）
-      sendToBackground({
-        type: 'wp:screenshot',
-        id: currentStreamId
-      });
-      // 临时存储用户输入，等截图回来后发送
-      window.__WP_PENDING_SCREENSHOT = { text, id: currentStreamId };
-      return;
     }
 
     // 添加到历史
@@ -362,67 +609,59 @@
   }
 
   function handleStopGeneration() {
+    if (regionSelector) {
+      cancelRegionSelection();
+      return;
+    }
+
     if (currentStreamId) {
       sendToBackground({
         type: 'wp:cancel',
         id: currentStreamId
       });
       currentStreamId = null;
+      ocrBuffer = '';
+      WP.panel.setBusy(false, '');
     }
   }
 
-  // 截图结果处理
+  // 截图结果处理：裁剪选区后交给视觉模型 OCR。
   function handleScreenshotResult(dataUrl) {
     const pending = window.__WP_PENDING_SCREENSHOT;
     if (!pending || pending.id !== currentStreamId) return;
 
     delete window.__WP_PENDING_SCREENSHOT;
+    WP.panel.setBusy(true, '正在裁剪截图...');
 
-    // 缩放截图
-    WP.extractor.resizeImageDataUrl(dataUrl, 1280, 0.82)
-      .then((resizedUrl) => {
-        const title = WP.extractor.getPageTitle();
-        const url = WP.extractor.getPageUrl();
-
-        // 多模态消息
-        const userMessage = {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: `${pending.text}\n\n【页面标题】\n${title}\n\n【页面地址】\n${url}`
-            },
-            {
-              type: 'image_url',
-              image_url: { url: resizedUrl }
-            }
-          ]
-        };
-
-        // 添加到历史（但只保留文本部分，避免历史膨胀）
-        conversationHistory.push({
-          role: 'user',
-          content: `${pending.text}\n\n【页面标题】\n${title}`
-        });
-
-        trimHistory();
-
-        // 开始流式消息
-        WP.panel.startStreamMessage();
-
-        // 发送（这次要用包含图片的完整消息）
+    WP.extractor.cropImageDataUrl(dataUrl, pending.rect)
+      .then((croppedUrl) => WP.extractor.resizeImageDataUrl(croppedUrl, 1600, 0.9))
+      .then((imageUrl) => {
+        ocrBuffer = '';
+        WP.panel.setBusy(true, '正在 OCR 识别...');
         sendToBackground({
-          type: 'wp:chat',
+          type: 'wp:ocr',
           id: currentStreamId,
-          messages: [...conversationHistory.slice(0, -1), userMessage]
+          messages: [{
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: '请识别图片中的所有文字。只输出识别到的原文，保留合理的换行和标点，不要解释，不要添加 Markdown 代码块。'
+              },
+              {
+                type: 'image_url',
+                image_url: { url: imageUrl }
+              }
+            ]
+          }]
         });
       })
       .catch((err) => {
         WP.panel.showError('处理截图失败：' + err.message);
         currentStreamId = null;
+        ocrBuffer = '';
       });
   }
-
   // 右键菜单：使用选中文本
   function handleUseSelection() {
     console.log('[WP] Handle use selection');

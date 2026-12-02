@@ -372,6 +372,12 @@
     currentMode = mode;
     updateModeUI();
     updateContextInfo();
+    if (WP.onSelectionModeSelected) {
+      WP.onSelectionModeSelected(mode === 'selection');
+    }
+    if (mode === 'screenshot' && WP.onScreenshotModeSelected) {
+      WP.onScreenshotModeSelected();
+    }
   }
 
   // 更新模式 UI
@@ -409,7 +415,7 @@
       infoEl.textContent = `页面内容约 ${ctx.tokens} tokens${ctx.truncated ? '（已截断）' : ''}`;
       contextInfo = ctx.text;
     } else if (currentMode === 'screenshot') {
-      infoEl.textContent = '将发送当前标签页截图';
+      infoEl.textContent = '拖拽选择区域，截图后 OCR 文字';
       contextInfo = '[截图模式]';
     }
   }
@@ -656,6 +662,11 @@
     setContextInfo: (info) => {
       contextInfo = info;
       console.log('[WP Panel] Set context info, length:', info ? info.length : 0);
+    },
+    setBusy: (busy, status = '') => {
+      if (sendBtn) sendBtn.disabled = busy;
+      if (stopBtn) stopBtn.style.display = busy ? 'inline-block' : 'none';
+      if (statusEl) statusEl.textContent = status;
     },
     focusInput: () => {
       if (inputEl) {

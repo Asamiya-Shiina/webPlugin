@@ -161,6 +161,39 @@
     });
   }
 
+  // 按视口坐标裁剪截图，兼容高 DPI 和浏览器缩放。
+  function cropImageDataUrl(dataUrl, rect, quality = 0.9) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+
+      img.onload = () => {
+        const viewportWidth = rect.viewportWidth || window.innerWidth;
+        const viewportHeight = rect.viewportHeight || window.innerHeight;
+        const scaleX = img.width / viewportWidth;
+        const scaleY = img.height / viewportHeight;
+        const sx = Math.max(0, Math.round(rect.x * scaleX));
+        const sy = Math.max(0, Math.round(rect.y * scaleY));
+        const sw = Math.min(img.width - sx, Math.round(rect.width * scaleX));
+        const sh = Math.min(img.height - sy, Math.round(rect.height * scaleY));
+
+        if (sw <= 0 || sh <= 0) {
+          reject(new Error('截图区域无效'));
+          return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = sw;
+        canvas.height = sh;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+
+      img.onerror = () => reject(new Error('图片加载失败'));
+      img.src = dataUrl;
+    });
+  }
+
   // 导出
   window.WP.extractor = {
     estimateTokens,
@@ -170,6 +203,7 @@
     getPageUrl,
     getFullPageContext,
     normalizeWhitespace,
-    resizeImageDataUrl
+    resizeImageDataUrl,
+    cropImageDataUrl
   };
 })();

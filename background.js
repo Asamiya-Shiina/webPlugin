@@ -40,6 +40,9 @@ async function onMessage(tabId, port, msg) {
       case 'wp:chat':
         await startChat(tabId, port, msg);
         break;
+      case 'wp:ocr':
+        await startChat(tabId, port, msg, 'ocr');
+        break;
       case 'wp:cancel':
         cancelChat(msg.id);
         break;
@@ -55,7 +58,7 @@ async function onMessage(tabId, port, msg) {
   } catch (err) {
     console.error('[WP] Error handling message:', err);
     sendToTab(tabId, {
-      type: 'wp:error',
+      type: msg.type === 'wp:ocr' ? 'wp:ocr-error' : 'wp:error',
       id: msg.id,
       message: '处理消息时出错：' + err.message
     });
@@ -220,14 +223,15 @@ async function readSSE(response, onChunk) {
 }
 
 // 开始对话（SSE 流式）
-async function startChat(tabId, port, msg) {
+async function startChat(tabId, port, msg, kind = 'chat') {
   const settings = await getSettings();
+  const eventPrefix = kind === 'ocr' ? 'wp:ocr-' : 'wp:';
 
   // 校验
   const endpoint = buildEndpoint(settings);
   if (!settings.apiKey && !(settings.allowHttpLocalhost && isLocalHttpUrl(endpoint))) {
     sendToTab(tabId, {
-      type: 'wp:error',
+      type: eventPrefix + 'error',
       id: msg.id,
       message: '未设置 API Key，请先在设置页配置'
     });
@@ -236,7 +240,7 @@ async function startChat(tabId, port, msg) {
 
   if (!validateUrl(endpoint, settings.allowHttpLocalhost)) {
     sendToTab(tabId, {
-      type: 'wp:error',
+      type: eventPrefix + 'error',
       id: msg.id,
       message: 'API 地址必须使用 HTTPS（本地地址需启用"允许本地 HTTP"）'
     });
@@ -285,7 +289,7 @@ async function startChat(tabId, port, msg) {
     if (!res.ok) {
       const text = await res.text();
       sendToTab(tabId, {
-        type: 'wp:error',
+        type: eventPrefix + 'error',
         id: msg.id,
         message: friendlyHttpError(res.status, text)
       });
@@ -297,7 +301,7 @@ async function startChat(tabId, port, msg) {
     // SSE 流式
     if (contentType.includes('text/event-stream')) {
       await readSSE(res, (text) => {
-        sendToTab(tabId, { type: 'wp:chunk', id: msg.id, text });
+        sendToTab(tabId, { type: eventPrefix + 'chunk', id: msg.id, text });
       });
     }
     // 非流式 JSON 兼容
@@ -305,19 +309,19 @@ async function startChat(tabId, port, msg) {
       const json = await res.json();
       const content = json.choices?.[0]?.message?.content || json.choices?.[0]?.delta?.content || '';
       if (content) {
-        sendToTab(tabId, { type: 'wp:chunk', id: msg.id, text: content });
+        sendToTab(tabId, { type: eventPrefix + 'chunk', id: msg.id, text: content });
       }
     }
 
-    sendToTab(tabId, { type: 'wp:done', id: msg.id });
+    sendToTab(tabId, { type: eventPrefix + 'done', id: msg.id });
 
   } catch (err) {
     if (err.name === 'AbortError') {
-      sendToTab(tabId, { type: 'wp:done', id: msg.id, reason: 'aborted' });
+      sendToTab(tabId, { type: eventPrefix + 'done', id: msg.id, reason: 'aborted' });
     } else {
       console.error('[WP] Chat error:', err);
       sendToTab(tabId, {
-        type: 'wp:error',
+        type: eventPrefix + 'error',
         id: msg.id,
         message: friendlyNetworkError(err)
       });
