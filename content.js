@@ -30,6 +30,7 @@
 
   // 界面设置
   let themeSetting = 'auto';
+  let localEnabled = false;
   let localProvider = 'claude';
 
   // === 初始化 ===
@@ -90,9 +91,10 @@
     if (!settings) return;
 
     themeSetting = settings.theme || 'auto';
+    localEnabled = !!settings.localEnabled;
 
     WP.panel.setSetupState({
-      ready: hasUsableCredential(settings),
+      ready: hasUsableCredential(settings) || localEnabled,
       model: settings.model || '',
       baseUrl: settings.baseUrl || '',
       contextMaxChars: settings.contextMaxChars || 8000,
@@ -688,7 +690,7 @@
 
     // 发送到 background
     sendToBackground({
-      type: mode === 'local' ? 'wp:local' : 'wp:chat',
+      type: localEnabled ? 'wp:local' : 'wp:chat',
       id: currentStreamId,
       messages: conversationHistory,
       localProvider: provider
@@ -733,7 +735,7 @@
         ocrBuffer = '';
         WP.panel.setBusy(true, '正在 OCR 识别...');
         sendToBackground({
-          type: 'wp:ocr',
+          type: localEnabled ? 'wp:local-ocr' : 'wp:ocr',
           id: streamId,
           messages: [{
             role: 'user',

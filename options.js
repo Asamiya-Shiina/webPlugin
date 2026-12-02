@@ -25,12 +25,11 @@
 
   // 更新顶部状态徽标
   function updateBadge(settings) {
-    const ready = !!settings.apiKey ||
-      (settings.allowHttpLocalhost && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(settings.baseUrl || '')) ||
-      /^https?:\/\/(127\.0\.0\.1|localhost|\[::1])(?::\d+)?/i.test(settings.localBridgeUrl || '');
+    const ready = !!settings.localEnabled || !!settings.apiKey ||
+      (settings.allowHttpLocalhost && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(settings.baseUrl || ''));
 
     if (ready) {
-      configBadge.textContent = settings.apiKey || settings.baseUrl ? '已配置' : '本地 CLI 已配置';
+      configBadge.textContent = settings.localEnabled ? '本地 CLI 已启用' : (settings.apiKey || settings.baseUrl ? '已配置' : '本地 CLI 已配置');
       configBadge.dataset.state = 'ready';
     } else {
       configBadge.textContent = '未配置密钥';
@@ -48,6 +47,7 @@
       document.getElementById('maxTokens').value = settings.maxTokens;
       document.getElementById('contextMaxChars').value = settings.contextMaxChars;
       document.getElementById('allowHttpLocalhost').checked = settings.allowHttpLocalhost;
+      document.getElementById('localEnabled').checked = !!settings.localEnabled;
       document.getElementById('localProvider').value = settings.localProvider || 'claude';
       document.getElementById('localBridgeUrl').value = settings.localBridgeUrl || 'http://127.0.0.1:3765';
       document.getElementById('localCwd').value = settings.localCwd || '';
@@ -94,6 +94,7 @@
       maxTokens: parseInt(document.getElementById('maxTokens').value) || 0,
       contextMaxChars: parseInt(document.getElementById('contextMaxChars').value) || 8000,
       allowHttpLocalhost: document.getElementById('allowHttpLocalhost').checked,
+      localEnabled: document.getElementById('localEnabled').checked,
       localProvider: document.getElementById('localProvider').value,
       localBridgeUrl: document.getElementById('localBridgeUrl').value.trim() || 'http://127.0.0.1:3765',
       localCwd: document.getElementById('localCwd').value.trim(),

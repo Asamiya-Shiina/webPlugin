@@ -44,6 +44,9 @@ async function onMessage(tabId, port, msg) {
       case 'wp:local':
         await startLocalChat(tabId, msg);
         break;
+      case 'wp:local-ocr':
+        await startLocalChat(tabId, msg, 'ocr');
+        break;
       case 'wp:ocr':
         await startChat(tabId, port, msg, 'ocr');
         break;
@@ -66,7 +69,7 @@ async function onMessage(tabId, port, msg) {
   } catch (err) {
     console.error('[WP] Error handling message:', err);
     sendToTab(tabId, {
-      type: msg.type === 'wp:ocr' ? 'wp:ocr-error' : 'wp:error',
+      type: (msg.type === 'wp:ocr' || msg.type === 'wp:local-ocr') ? 'wp:ocr-error' : 'wp:error',
       id: msg.id,
       message: '处理消息时出错：' + err.message
     });
@@ -409,13 +412,14 @@ async function cancelLocalRun(bridgeUrl, id) {
 }
 
 // 通过本机桥接服务运行 Claude Code / dsh。
-async function startLocalChat(tabId, msg) {
+async function startLocalChat(tabId, msg, kind = 'chat') {
   const settings = await getSettings();
+  const eventPrefix = kind === 'ocr' ? 'wp:ocr-' : 'wp:';
   let bridgeUrl;
   try {
     bridgeUrl = getLocalBridgeBase(settings);
   } catch (err) {
-    sendToTab(tabId, { type: 'wp:error', id: msg.id, message: err.message });
+    sendToTab(tabId, { type: eventPrefix + 'error', id: msg.id, message: err.message });
     return;
   }
 
@@ -445,27 +449,27 @@ async function startLocalChat(tabId, msg) {
 
     await readNDJSON(response, (event) => {
       if (event.type === 'chunk' && event.text) {
-        sendToTab(tabId, { type: 'wp:chunk', id: msg.id, text: event.text });
+        sendToTab(tabId, { type: eventPrefix + 'chunk', id: msg.id, text: event.text });
       } else if (event.type === 'error') {
         terminal = 'error';
-        sendToTab(tabId, { type: 'wp:error', id: msg.id, message: event.message || '本地 CLI 执行失败' });
+        sendToTab(tabId, { type: eventPrefix + 'error', id: msg.id, message: event.message || '本地 CLI 执行失败' });
       } else if (event.type === 'done') {
         terminal = 'done';
       }
     });
 
     if (terminal !== 'error') {
-      sendToTab(tabId, { type: 'wp:done', id: msg.id });
+      sendToTab(tabId, { type: eventPrefix + 'done', id: msg.id });
     }
   } catch (err) {
     if (err.name === 'AbortError') {
-      sendToTab(tabId, { type: 'wp:done', id: msg.id, reason: 'aborted' });
+      sendToTab(tabId, { type: eventPrefix + 'done', id: msg.id, reason: 'aborted' });
     } else {
       console.error('[WP] Local CLI error:', err);
       const message = err.name === 'TypeError' || /fetch failed|network/i.test(err.message || '')
         ? '无法连接本地桥接服务，请先运行 node tools/local-bridge.js'
         : (err.message || '本地 CLI 执行失败');
-      sendToTab(tabId, { type: 'wp:error', id: msg.id, message });
+      sendToTab(tabId, { type: eventPrefix + 'error', id: msg.id, message });
     }
   } finally {
     clearTimeout(timeout);

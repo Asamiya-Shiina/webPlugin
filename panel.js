@@ -63,25 +63,21 @@
 
   // ============ 状态 ============
   let isMinimized = false;
-  let currentMode = 'chat'; // chat / selection / fullpage / screenshot / local
+  let currentMode = 'chat'; // chat / selection / fullpage / screenshot
   let contextInfo = '';
   let dragState = null;
-  let localProvider = 'claude';
   let setupState = {
     ready: true,
     model: '',
     baseUrl: '',
-    contextMaxChars: 8000,
-    localProvider: 'claude',
-    localBridgeUrl: 'http://127.0.0.1:3765'
+    contextMaxChars: 8000
   };
 
   const MODE_META = {
     chat: { label: '对话', icon: 'chat', chip: '不带页面上下文' },
     selection: { label: '选区', icon: 'select', chip: '选中的文字' },
     fullpage: { label: '全文', icon: 'doc', chip: '页面全文' },
-    screenshot: { label: '截图', icon: 'crop', chip: '截图区域' },
-    local: { label: '本地 CLI', icon: 'terminal', chip: '本机命令行' }
+    screenshot: { label: '截图', icon: 'crop', chip: '截图区域' }
   };
 
   // ============ 工具 ============
@@ -184,7 +180,7 @@
 
     // ---- 来源分段控件 ----
     const modebar = el('div', { class: 'wp-modebar' });
-    for (const key of ['chat', 'selection', 'fullpage', 'screenshot', 'local']) {
+    for (const key of ['chat', 'selection', 'fullpage', 'screenshot']) {
       const meta = MODE_META[key];
       const btn = el('button', {
         class: 'wp-mode-btn',
@@ -591,8 +587,8 @@
     updateModeUI();
     updateContextInfo();
     updateChips();
-    onboardEl.hidden = currentMode === 'local' || setupState.ready || hasMessages();
-    emptyEl.hidden = currentMode === 'local' || !setupState.ready || hasMessages();
+    onboardEl.hidden = setupState.ready || hasMessages();
+    emptyEl.hidden = !setupState.ready || hasMessages();
 
     if (WP.onSelectionModeSelected) {
       WP.onSelectionModeSelected(mode === 'selection');
@@ -679,28 +675,6 @@
       return;
     }
 
-    if (currentMode === 'local') {
-      contextTitleEl.textContent = '本地 CLI';
-      contextMetaEl.textContent = '不经过网页 API';
-
-      const providerSelect = el('select', {
-        class: 'wp-context-action',
-        title: '选择本地 CLI'
-      });
-      providerSelect.appendChild(el('option', { value: 'claude', text: 'Claude Code' }));
-      providerSelect.appendChild(el('option', { value: 'dsh', text: 'dsh' }));
-      providerSelect.value = localProvider;
-      providerSelect.addEventListener('change', () => {
-        localProvider = providerSelect.value;
-        updateChips();
-      });
-      contextBodyEl.appendChild(providerSelect);
-      contextBodyEl.appendChild(el('div', {
-        class: 'wp-context-preview',
-        text: '需要先在本机启动 node tools/local-bridge.js'
-      }));
-      contextInfo = '[本地 CLI]';
-    }
   }
 
   // 输入区上方的上下文 chip
@@ -721,8 +695,6 @@
     } else if (currentMode === 'fullpage') {
       const ctx = WP.extractor.getFullPageContext(setupState.contextMaxChars || 8000);
       text = `页面全文 · 约 ${ctx.tokens} tokens`;
-    } else if (currentMode === 'local') {
-      text = localProvider === 'dsh' ? '本地 dsh' : '本地 Claude Code';
     }
 
     chip.appendChild(el('span', { text }));
@@ -761,8 +733,7 @@
       WP.onSendMessage({
         text,
         mode: currentMode,
-        contextInfo,
-        localProvider
+        contextInfo
       });
     } else {
       console.error('[WP] onSendMessage callback not set!');
@@ -1038,19 +1009,16 @@
         ready: state.ready !== false,
         model: state.model || '',
         baseUrl: state.baseUrl || '',
-        contextMaxChars: state.contextMaxChars || 8000,
-        localProvider: state.localProvider || 'claude',
-        localBridgeUrl: state.localBridgeUrl || 'http://127.0.0.1:3765'
+        contextMaxChars: state.contextMaxChars || 8000
       };
-      localProvider = setupState.localProvider;
 
       if (modelEl) {
         modelEl.textContent = setupState.model || '本地 CLI';
       }
 
       // 未配置 → 显示引导；否则按有无消息显示空状态
-      onboardEl.hidden = currentMode === 'local' || setupState.ready || hasMessages();
-      emptyEl.hidden = currentMode === 'local' || !setupState.ready || hasMessages();
+      onboardEl.hidden = setupState.ready || hasMessages();
+      emptyEl.hidden = !setupState.ready || hasMessages();
 
       updateSendEnabled();
     },

@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile } = require('child_process');
@@ -104,13 +105,53 @@ function contentToText(content) {
     .join('');
 }
 
-function messagesToPrompt(messages, systemPrompt) {
+function imageDataUrls(messages) {
+  const urls = [];
+  for (const message of Array.isArray(messages) ? messages : []) {
+    if (!Array.isArray(message?.content)) continue;
+    for (const part of message.content) {
+      if (part?.type !== 'image_url') continue;
+      const value = part.image_url;
+      const url = typeof value === 'string' ? value : value?.url;
+      if (typeof url === 'string' && url.startsWith('data:image/')) urls.push(url);
+    }
+  }
+  return urls;
+}
+
+function saveImageDataUrl(dataUrl) {
+  const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([\s\S]+)$/i.exec(dataUrl);
+  if (!match) return null;
+
+  const extension = match[1].toLowerCase() === 'image/jpeg' || match[1].toLowerCase() === 'image/jpg'
+    ? 'jpg'
+    : match[1].split('/')[1];
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webplugin-ocr-'));
+  const filePath = path.join(directory, 'screenshot.' + extension);
+  fs.writeFileSync(filePath, Buffer.from(match[2], 'base64'));
+  return { directory, filePath };
+}
+
+function cleanupTempDirectories(directories) {
+  for (const directory of directories) {
+    try {
+      fs.rmSync(directory, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+function messagesToPrompt(messages, systemPrompt, imagePaths = []) {
   const parts = [];
   if (systemPrompt) parts.push('[system]\n' + systemPrompt);
   for (const message of Array.isArray(messages) ? messages : []) {
     const role = message?.role || 'user';
     const text = contentToText(message?.content);
     if (text) parts.push('[' + role + ']\n' + text);
+  }
+  if (imagePaths.length) {
+    parts.push('[image attachments]\n' +
+      '请读取下面的本地图片文件并根据用户要求处理图片内容：\n' +
+      imagePaths.map((filePath) => '- ' + filePath).join('\n'));
   }
   return parts.join('\n\n');
 }
@@ -190,8 +231,26 @@ function runCli(request, res) {
     return writeJson(res, 400, { error: err.message });
   }
 
-  const prompt = messagesToPrompt(request.messages, request.systemPrompt);
-  if (!prompt.trim()) return writeJson(res, 400, { error: '提示词不能为空' });
+  const tempDirectories = [];
+  const imagePaths = [];
+  try {
+    for (const dataUrl of imageDataUrls(request.messages)) {
+      const saved = saveImageDataUrl(dataUrl);
+      if (saved) {
+        tempDirectories.push(saved.directory);
+        imagePaths.push(saved.filePath);
+      }
+    }
+  } catch (err) {
+    cleanupTempDirectories(tempDirectories);
+    return writeJson(res, 400, { error: '处理图片失败：' + err.message });
+  }
+
+  const prompt = messagesToPrompt(request.messages, request.systemPrompt, imagePaths);
+  if (!prompt.trim()) {
+    cleanupTempDirectories(tempDirectories);
+    return writeJson(res, 400, { error: '提示词不能为空' });
+  }
 
   const args = provider === 'claude'
     ? [...cli.args, '--print', '--verbose', '--output-format', 'stream-json', '--include-partial-messages', prompt]
@@ -215,7 +274,8 @@ function runCli(request, res) {
     emittedText: false,
     resultText: '',
     stderr: '',
-    stdoutDecoder: new StringDecoder('utf8')
+    stdoutDecoder: new StringDecoder('utf8'),
+    tempDirectories
   };
   activeRuns.set(id, record);
 
@@ -234,6 +294,7 @@ function runCli(request, res) {
     });
   } catch (err) {
     activeRuns.delete(id);
+    cleanupTempDirectories(tempDirectories);
     writeEvent(res, { type: 'error', message: '启动本地 CLI 失败：' + err.message });
     res.end();
     return;
@@ -261,6 +322,7 @@ function runCli(request, res) {
     if (record.finished) return;
     record.finished = true;
     activeRuns.delete(id);
+    cleanupTempDirectories(record.tempDirectories);
     writeEvent(res, { type: 'error', message: '本地 CLI 启动失败：' + err.message });
     res.end();
   });
@@ -291,6 +353,7 @@ function runCli(request, res) {
     } else if (!record.canceled) {
       writeEvent(res, { type: 'done' });
     }
+    cleanupTempDirectories(record.tempDirectories);
     res.end();
   });
 
