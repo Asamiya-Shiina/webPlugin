@@ -19,6 +19,7 @@
     terminal: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="m7.5 9 3 3-3 3M13.5 15h3"/>',
     minimize: '<path d="M6 12h12"/>',
     close: '<path d="M6.8 6.8l10.4 10.4M17.2 6.8L6.8 17.2"/>',
+    clear: '<path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6"/>',
     send: '<path d="M12 19.2V5.2M5.6 11.6L12 5.2l6.4 6.4"/>',
     stop: '<rect x="7.4" y="7.4" width="9.2" height="9.2" rx="2.2"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15 5.6A2.2 2.2 0 0 0 12.8 3.4H5.6a2.2 2.2 0 0 0-2.2 2.2v7.2A2.2 2.2 0 0 0 5.6 15"/>',
@@ -175,6 +176,7 @@
       el('div', { class: 'wp-model-chip' }, modelEl),
       el('div', { class: 'wp-titlebar-actions' },
         iconBtn('settings', '设置', openOptions),
+        iconBtn('clear', '清除上下文', clearContext),
         iconBtn('minimize', '最小化', minimize),
         iconBtn('close', '关闭', close)
       )
@@ -753,6 +755,30 @@
     return setupState.model || '未配置模型';
   }
 
+  function clearContext() {
+    if (WP.onClearContext) {
+      WP.onClearContext();
+    } else {
+      clearConversation();
+    }
+  }
+
+  function clearConversation() {
+    if (threadEl) {
+      threadEl.querySelectorAll('.wp-msg-user, .wp-msg-ai').forEach((message) => message.remove());
+    }
+    streamElements = null;
+    streamBuffer = '';
+    rafScheduled = false;
+    if (inputEl) {
+      inputEl.value = '';
+      autoGrow();
+    }
+    if (bannerEl) bannerEl.hidden = true;
+    onboardEl.hidden = setupState.ready || hasMessages();
+    emptyEl.hidden = !setupState.ready || hasMessages();
+  }
+
   // ============ 消息渲染 ============
   function addUserMessage(content) {
     const msg = el('div', { class: 'wp-msg-user' },
@@ -1000,6 +1026,7 @@
     addMessage,
     setInputText,
     setContextInfo: (info) => { contextInfo = info; },
+    clearConversation,
     setBusy,
     focusInput,
 

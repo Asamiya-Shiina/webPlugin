@@ -51,6 +51,7 @@
     // 绑定面板回调
     WP.onSendMessage = handleSendMessage;
     WP.onStopGeneration = handleStopGeneration;
+    WP.onClearContext = handleClearContext;
     WP.onPanelClosed = handlePanelClosed;
     WP.onPanelActivated = handlePanelActivated;
     WP.onSelectionModeSelected = handleSelectionModeSelected;
@@ -718,6 +719,26 @@
       type: 'wp:cancel',
       id: streamId
     });
+  }
+
+  function handleClearContext() {
+    const streamId = currentStreamId;
+    if (regionSelector) cancelRegionSelection();
+    currentStreamId = null;
+    ocrBuffer = '';
+    delete window.__WP_PENDING_SCREENSHOT;
+    conversationHistory = [];
+
+    WP.panel.stopStreamMessage?.();
+    WP.panel.setBusy(false, '');
+    WP.panel.clearConversation?.();
+
+    if (streamId) {
+      sendToBackground({
+        type: 'wp:cancel',
+        id: streamId
+      });
+    }
   }
 
   // 截图结果处理：裁剪选区后交给视觉模型 OCR。

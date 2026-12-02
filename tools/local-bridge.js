@@ -1,7 +1,6 @@
 'use strict';
 
 const http = require('http');
-const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const { spawn, execFile } = require('child_process');
@@ -10,6 +9,7 @@ const { StringDecoder } = require('string_decoder');
 const HOST = process.env.WP_BRIDGE_HOST || '127.0.0.1';
 const PORT = Number(process.env.WP_BRIDGE_PORT || 3765);
 const MAX_BODY = 8 * 1024 * 1024;
+const OCR_IMAGE_ROOT = path.resolve(__dirname, '..', 'Temp', 'OcrImages');
 const activeRuns = new Map();
 
 function writeJson(res, status, value) {
@@ -126,7 +126,8 @@ function saveImageDataUrl(dataUrl) {
   const extension = match[1].toLowerCase() === 'image/jpeg' || match[1].toLowerCase() === 'image/jpg'
     ? 'jpg'
     : match[1].split('/')[1];
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'webplugin-ocr-'));
+  fs.mkdirSync(OCR_IMAGE_ROOT, { recursive: true });
+  const directory = fs.mkdtempSync(path.join(OCR_IMAGE_ROOT, 'run-'));
   const filePath = path.join(directory, 'screenshot.' + extension);
   fs.writeFileSync(filePath, Buffer.from(match[2], 'base64'));
   return { directory, filePath };
