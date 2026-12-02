@@ -8,6 +8,34 @@
   const status = document.getElementById('status');
   const tempValue = document.getElementById('tempValue');
   const tempSlider = document.getElementById('temperature');
+  const themeInputs = document.querySelectorAll('input[name="theme"]');
+  const configBadge = document.getElementById('configBadge');
+
+  // 主题单选
+  function getTheme() {
+    const checked = document.querySelector('input[name="theme"]:checked');
+    return checked ? checked.value : 'auto';
+  }
+
+  function setTheme(value) {
+    themeInputs.forEach((input) => {
+      input.checked = input.value === value;
+    });
+  }
+
+  // 更新顶部状态徽标
+  function updateBadge(settings) {
+    const ready = !!settings.apiKey ||
+      (settings.allowHttpLocalhost && /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(settings.baseUrl || ''));
+
+    if (ready) {
+      configBadge.textContent = '已配置';
+      configBadge.dataset.state = 'ready';
+    } else {
+      configBadge.textContent = '未配置密钥';
+      configBadge.dataset.state = 'missing';
+    }
+  }
 
   // 加载设置
   function loadSettings() {
@@ -19,9 +47,11 @@
       document.getElementById('maxTokens').value = settings.maxTokens;
       document.getElementById('contextMaxChars').value = settings.contextMaxChars;
       document.getElementById('allowHttpLocalhost').checked = settings.allowHttpLocalhost;
-      document.getElementById('theme').value = settings.theme;
+      setTheme(settings.theme);
 
       tempValue.textContent = settings.temperature;
+
+      updateBadge(settings);
 
       // Key 不回显，只显示是否已设置
       if (settings.apiKey) {
@@ -59,7 +89,7 @@
       maxTokens: parseInt(document.getElementById('maxTokens').value) || 0,
       contextMaxChars: parseInt(document.getElementById('contextMaxChars').value) || 8000,
       allowHttpLocalhost: document.getElementById('allowHttpLocalhost').checked,
-      theme: document.getElementById('theme').value
+      theme: getTheme()
     };
 
     // Key 留空表示不修改
@@ -68,15 +98,18 @@
     }
 
     chrome.storage.local.set(settings, () => {
-      showStatus('success', '✓ 设置已保存');
+      showStatus('success', '设置已保存');
       document.getElementById('apiKey').value = '';
       if (apiKey) {
         document.getElementById('apiKey').placeholder = '已设置（留空保持不变）';
       }
 
-      // 1 秒后隐藏提示
+      // 重新读取一次，确保徽标与实际存储一致
+      chrome.storage.local.get(DEFAULTS, (latest) => updateBadge(latest));
+
+      // 2 秒后隐藏提示
       setTimeout(() => {
-        status.style.display = 'none';
+        status.hidden = true;
       }, 2000);
     });
   }
@@ -111,12 +144,12 @@
       });
 
       if (response && response.ok) {
-        showStatus('success', '✓ 连接成功');
+        showStatus('success', '连接成功');
       } else {
-        showStatus('error', '✗ 连接失败：' + (response?.message || '未知错误'));
+        showStatus('error', '连接失败：' + (response?.message || '未知错误'));
       }
     } catch (err) {
-      showStatus('error', '✗ 测试失败：' + err.message);
+      showStatus('error', '测试失败：' + err.message);
     } finally {
       testBtn.disabled = false;
       testBtn.textContent = '测试连接';
@@ -130,8 +163,10 @@
     }
 
     chrome.storage.local.set({ apiKey: '' }, () => {
-      showStatus('success', '✓ API Key 已清除');
+      showStatus('success', 'API Key 已清除');
       document.getElementById('apiKey').placeholder = '留空表示不修改';
+      configBadge.textContent = '未配置密钥';
+      configBadge.dataset.state = 'missing';
     });
   }
 
@@ -139,7 +174,7 @@
   function showStatus(type, message) {
     status.className = 'status ' + type;
     status.textContent = message;
-    status.style.display = 'block';
+    status.hidden = false;
   }
 
   // Temperature 滑块实时显示

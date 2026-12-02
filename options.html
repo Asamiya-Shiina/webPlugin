@@ -7,106 +7,170 @@
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>网页 AI 浮窗助手</h1>
-      <p class="subtitle">在任意网页内使用大模型，不打断操作流程</p>
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3.2l1.75 5.05L18.8 10l-5.05 1.75L12 16.8l-1.75-5.05L5.2 10l5.05-1.75L12 3.2z"/>
+          <path d="M18.6 15.4l.72 2.08 2.08.72-2.08.72-.72 2.08-.72-2.08-2.08-.72 2.08-.72.72-2.08z"/>
+        </svg>
+      </div>
+      <div class="page-head-text">
+        <h1>网页 AI 浮窗助手</h1>
+        <p>在任意网页内调用大模型，不打断你的操作流程</p>
+      </div>
+      <span class="badge" id="configBadge" data-state="unknown">检查中…</span>
     </header>
 
-    <main>
-      <form id="settingsForm">
-        <section class="section">
-          <h2>API 配置</h2>
-
-          <div class="field">
-            <label for="baseUrl">API 地址 *</label>
-            <input type="url" id="baseUrl" required placeholder="https://api.openai.com/v1">
-            <small>OpenAI 兼容接口的 base URL，支持 https://（本地 Ollama 等可启用下方选项）</small>
-          </div>
-
-          <div class="field">
-            <label for="apiKey">API Key</label>
-            <input type="password" id="apiKey" placeholder="留空表示不修改">
-            <small>留空则保持当前密钥不变；设置后本地加密存储，不会上传</small>
-          </div>
-
-          <div class="field">
-            <label for="model">模型名称 *</label>
-            <input type="text" id="model" required list="modelList" placeholder="gpt-4o-mini">
-            <datalist id="modelList">
-              <option value="gpt-4o-mini">
-              <option value="gpt-4o">
-              <option value="gpt-4-turbo">
-              <option value="claude-3-5-sonnet-20241022">
-              <option value="deepseek-chat">
-              <option value="qwen-plus">
-              <option value="llama3">
-            </datalist>
-            <small>模型标识符，根据接口提供商填写</small>
-          </div>
-
-          <div class="field checkbox">
-            <label>
-              <input type="checkbox" id="allowHttpLocalhost">
-              允许本地 HTTP 地址（http://127.0.0.1 / localhost）
-            </label>
-            <small>用于 Ollama、LM Studio 等本地服务；外部地址仍强制 HTTPS</small>
-          </div>
-        </section>
-
-        <section class="section">
-          <h2>模型参数</h2>
-
-          <div class="field">
-            <label for="systemPrompt">系统提示</label>
-            <textarea id="systemPrompt" rows="3" placeholder="你是一个有帮助的 AI 助手。"></textarea>
-          </div>
-
-          <div class="field">
-            <label for="temperature">Temperature: <span id="tempValue">0.7</span></label>
-            <input type="range" id="temperature" min="0" max="2" step="0.1" value="0.7">
-            <small>0 = 确定性，2 = 创造性</small>
-          </div>
-
-          <div class="field">
-            <label for="maxTokens">最大输出 Token（0 = 不限制）</label>
-            <input type="number" id="maxTokens" min="0" max="128000" step="100" placeholder="0">
-          </div>
-
-          <div class="field">
-            <label for="contextMaxChars">上下文最大字符数</label>
-            <input type="number" id="contextMaxChars" min="1000" max="100000" step="1000" value="8000">
-            <small>页面正文/选中文本超出此长度时自动截断</small>
-          </div>
-        </section>
-
-        <section class="section">
-          <h2>界面</h2>
-
-          <div class="field">
-            <label for="theme">主题</label>
-            <select id="theme">
-              <option value="auto">自动（跟随系统）</option>
-              <option value="light">浅色</option>
-              <option value="dark">深色</option>
-            </select>
-          </div>
-        </section>
-
-        <div class="actions">
-          <button type="submit" class="btn btn-primary">保存设置</button>
-          <button type="button" id="testBtn" class="btn btn-secondary">测试连接</button>
-          <button type="button" id="clearKeyBtn" class="btn btn-danger">清除密钥</button>
+    <form id="settingsForm">
+      <section class="card">
+        <div class="card-head">
+          <h2>接入</h2>
+          <p>选择要使用的模型服务</p>
         </div>
 
-        <div id="status" class="status" style="display: none;"></div>
-      </form>
-    </main>
+        <div class="row">
+          <div class="row-label">
+            <label for="baseUrl">API 地址</label>
+            <span class="req">必填</span>
+          </div>
+          <div class="row-control">
+            <input type="url" id="baseUrl" required placeholder="https://api.openai.com/v1"
+                   spellcheck="false" autocomplete="off">
+            <small>OpenAI 兼容接口的 base URL。DeepSeek 用 <code>https://api.deepseek.com/v1</code>，本地 Ollama 用 <code>http://127.0.0.1:11434/v1</code>。</small>
+          </div>
+        </div>
 
-    <footer>
-      <p>快捷键：<kbd>Ctrl+Shift+Y</kbd> 开关浮窗 | 右键选中文本可快速发送</p>
+        <div class="row">
+          <div class="row-label">
+            <label for="model">模型名称</label>
+            <span class="req">必填</span>
+          </div>
+          <div class="row-control">
+            <input type="text" id="model" required list="modelList" placeholder="gpt-4o-mini"
+                   spellcheck="false" autocomplete="off">
+            <datalist id="modelList">
+              <option value="gpt-4o-mini"></option>
+              <option value="gpt-4o"></option>
+              <option value="gpt-4-turbo"></option>
+              <option value="claude-3-5-sonnet-20241022"></option>
+              <option value="deepseek-chat"></option>
+              <option value="qwen-plus"></option>
+              <option value="llama3"></option>
+            </datalist>
+            <small>模型标识符，按接口提供商填写。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="apiKey">API Key</label>
+          </div>
+          <div class="row-control">
+            <input type="password" id="apiKey" placeholder="留空表示不修改"
+                   spellcheck="false" autocomplete="off">
+            <small>仅保存在本机浏览器，不会上传。留空则保持当前密钥不变。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label"></div>
+          <div class="row-control">
+            <label class="check">
+              <input type="checkbox" id="allowHttpLocalhost">
+              <span>允许本地 HTTP 地址</span>
+            </label>
+            <small>用于 Ollama、LM Studio 等本地服务；外部地址仍强制 HTTPS。</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>生成</h2>
+          <p>控制模型的行为与输出规模</p>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="systemPrompt">系统提示</label>
+          </div>
+          <div class="row-control">
+            <textarea id="systemPrompt" rows="3" placeholder="你是一个有帮助的 AI 助手。"></textarea>
+            <small>每次对话都会带上这段设定。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="temperature">Temperature</label>
+          </div>
+          <div class="row-control">
+            <div class="slider">
+              <input type="range" id="temperature" min="0" max="2" step="0.1" value="0.7">
+              <output id="tempValue">0.7</output>
+            </div>
+            <small>0 = 确定性，2 = 更有创造性。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="maxTokens">最大输出 Token</label>
+          </div>
+          <div class="row-control">
+            <input type="number" id="maxTokens" min="0" max="128000" step="100" placeholder="0">
+            <small>0 表示不限制，交由模型自行决定。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="contextMaxChars">上下文最大字符数</label>
+          </div>
+          <div class="row-control">
+            <input type="number" id="contextMaxChars" min="1000" max="100000" step="1000" value="8000">
+            <small>页面正文 / 选中文本超出此长度时自动截断。</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>界面</h2>
+          <p>浮窗的显示方式</p>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <span class="label-like">主题</span>
+          </div>
+          <div class="row-control">
+            <div class="segmented" role="radiogroup" aria-label="主题">
+              <label><input type="radio" name="theme" value="auto" checked><span>自动</span></label>
+              <label><input type="radio" name="theme" value="light"><span>浅色</span></label>
+              <label><input type="radio" name="theme" value="dark"><span>深色</span></label>
+            </div>
+            <small>「自动」跟随系统的深浅色设置。</small>
+          </div>
+        </div>
+      </section>
+
+      <div class="actionbar">
+        <button type="button" id="clearKeyBtn" class="btn btn-ghost-danger">清除密钥</button>
+        <span class="spacer"></span>
+        <button type="button" id="testBtn" class="btn btn-secondary">测试连接</button>
+        <button type="submit" class="btn btn-primary">保存设置</button>
+      </div>
+    </form>
+
+    <footer class="page-foot">
+      <p>快捷键 <kbd>Alt</kbd>+<kbd>K</kbd> 开关浮窗 · 右键选中网页文本可快速发送 · 浮窗位置会自动记住</p>
     </footer>
   </div>
+
+  <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 
   <script src="defaults.js"></script>
   <script src="options.js"></script>
