@@ -26,10 +26,11 @@
     // 创建 host
     host = document.createElement('div');
     host.id = 'webplugin-floating-root';
+    host.tabIndex = -1; // 允许通过脚本聚焦，但不参与 tab 顺序
     document.documentElement.appendChild(host);
 
-    // 创建 closed shadow
-    shadow = host.attachShadow({ mode: 'closed' });
+    // 创建 closed shadow with delegatesFocus
+    shadow = host.attachShadow({ mode: 'closed', delegatesFocus: true });
 
     // 创建面板
     WP.panel.create({ host, shadow });
@@ -146,6 +147,9 @@
 
     switch (msg.type) {
       case 'wp:toggle':
+        // 快捷键触发时立即保存焦点（在浮窗出现之前）
+        console.log('[WP] Toggle received, saving focus first');
+        savePageFocus();
         WP.panel.toggle();
         break;
 

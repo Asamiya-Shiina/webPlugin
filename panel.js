@@ -132,19 +132,69 @@
 
     inputEl = el('textarea', {
       class: 'wp-input',
-      placeholder: '输入消息...'
+      placeholder: '输入消息...',
+      tabindex: '0' // 确保可聚焦
     });
 
     // 手动绑定事件（避免 el() 函数的 on 前缀问题）
     inputEl.addEventListener('keydown', handleInputKeydown);
     inputEl.addEventListener('focus', () => {
       console.log('[WP] Input focused');
+      console.log('[WP] Shadow activeElement:', shadow.activeElement?.tagName);
+    });
+    inputEl.addEventListener('blur', (e) => {
+      console.log('[WP] Input blurred!');
+      console.log('[WP] Document activeElement:', document.activeElement?.tagName, document.activeElement?.id);
+      console.log('[WP] Related target:', e.relatedTarget?.tagName);
+
+      // 如果浮窗还打开着，并且焦点不是转移到浮窗内其他元素（如按钮）
+      // 那么说明页面在抢焦点，立即抢回来
+      if (!panel.classList.contains('hidden')) {
+        const relatedTarget = e.relatedTarget;
+        // 如果焦点转移到了浮窗外部（shadow 外），抢回来
+        if (!relatedTarget || !shadow.contains(relatedTarget)) {
+          console.log('[WP] Focus stolen by page, reclaiming!');
+          setTimeout(() => {
+            inputEl.focus();
+          }, 0);
+        }
+      }
     });
     inputEl.addEventListener('input', (e) => {
       console.log('[WP] Input changed, value length:', e.target.value.length);
     });
-    inputEl.addEventListener('click', () => {
+    inputEl.addEventListener('click', (e) => {
       console.log('[WP] Input clicked');
+      e.preventDefault();
+      e.stopPropagation();
+
+      // 多次尝试聚焦
+      e.target.focus();
+
+      setTimeout(() => {
+        e.target.focus();
+        console.log('[WP] Force focused (delayed), activeElement:', shadow.activeElement?.tagName);
+      }, 10);
+
+      setTimeout(() => {
+        e.target.focus();
+        console.log('[WP] Force focused (delayed 2), activeElement:', shadow.activeElement?.tagName);
+      }, 50);
+    });
+    inputEl.addEventListener('mousedown', (e) => {
+      console.log('[WP] Input mousedown');
+      e.preventDefault(); // 阻止默认行为
+      e.stopPropagation(); // 阻止冒泡到 panel
+
+      // 立即聚焦
+      e.target.focus();
+
+      setTimeout(() => {
+        e.target.focus();
+        console.log('[WP] Input force focused from mousedown');
+        console.log('[WP] Shadow activeElement:', shadow.activeElement?.tagName);
+        console.log('[WP] Document activeElement:', document.activeElement?.tagName, document.activeElement?.id);
+      }, 0);
     });
 
     const footer = el('div', { class: 'wp-footer' });
@@ -271,6 +321,10 @@
     isMinimized = false;
 
     updateModeUI();
+
+    // 打开浮窗时立即保存页面焦点（在任何点击之前）
+    console.log('[WP] Calling onPanelActivated from show()');
+    WP.onPanelActivated && WP.onPanelActivated();
 
     if (focusInput) {
       // 延迟聚焦，确保面板已显示
