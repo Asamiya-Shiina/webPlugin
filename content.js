@@ -25,6 +25,9 @@
   let pageSelectionStyle = null;
   let pageSelectionEnabled = false;
 
+  // 界面设置
+  let themeSetting = 'auto';
+
   // === 初始化 ===
 
   function init() {
@@ -47,12 +50,79 @@
     WP.onPanelActivated = handlePanelActivated;
     WP.onSelectionModeSelected = handleSelectionModeSelected;
     WP.onScreenshotModeSelected = handleScreenshotModeSelected;
+    WP.onOpenOptions = handleOpenOptions;
     installFocusGuard();
 
     // 建立 Port 连接
     connectPort();
 
+    // 读取配置状态（首次引导 / 主题）
+    loadSetupState();
+
+    // 设置变化时刷新浮窗
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local') loadSetupState();
+    });
+
+    // 跟随系统配色
+    const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+    if (darkMedia.addEventListener) {
+      darkMedia.addEventListener('change', applyResolvedTheme);
+    }
+
     console.log('[WP] Initialized');
+  }
+
+  // === 配置状态 ===
+
+  async function loadSetupState() {
+    let settings = null;
+    try {
+      settings = await chrome.storage.local.get(window.WP_DEFAULTS);
+    } catch (err) {
+      console.warn('[WP] 读取设置失败:', err);
+      return;
+    }
+    if (!settings) return;
+
+    themeSetting = settings.theme || 'auto';
+
+    WP.panel.setSetupState({
+      ready: hasUsableCredential(settings),
+      model: settings.model || '',
+      baseUrl: settings.baseUrl || '',
+      contextMaxChars: settings.contextMaxChars || 8000
+    });
+
+    applyResolvedTheme();
+  }
+
+  function applyResolvedTheme() {
+    const resolved = (themeSetting === 'dark' || themeSetting === 'light')
+      ? themeSetting
+      : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    WP.panel.setTheme(resolved);
+  }
+
+  // 本地 HTTP 服务（如 Ollama）可不填 Key
+  function isLocalHttp(urlStr) {
+    try {
+      const url = new URL(urlStr);
+      if (url.protocol !== 'http:') return false;
+      const host = url.hostname.toLowerCase();
+      return host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+    } catch {
+      return false;
+    }
+  }
+
+  function hasUsableCredential(settings) {
+    if (settings.apiKey) return true;
+    return !!(settings.allowHttpLocalhost && isLocalHttp(settings.baseUrl || ''));
+  }
+
+  function handleOpenOptions() {
+    sendToBackground({ type: 'wp:open-options' });
   }
 
   // === 焦点保存/恢复 ===

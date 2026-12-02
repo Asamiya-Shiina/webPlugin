@@ -49,6 +49,10 @@ async function onMessage(tabId, port, msg) {
       case 'wp:screenshot':
         await captureScreenshot(tabId, port, msg);
         break;
+      case 'wp:open-options':
+        // 浮窗里的「打开设置页」按钮
+        chrome.runtime.openOptionsPage();
+        break;
       case 'wp:hidden':
         // 截图流程的确认消息，不需要处理
         break;
