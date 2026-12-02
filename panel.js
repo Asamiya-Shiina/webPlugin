@@ -16,8 +16,10 @@
     select: '<path d="M4.2 7.4V4.8h2.6M19.8 7.4V4.8h-2.6M4.2 16.6v2.6h2.6M19.8 16.6v2.6h-2.6"/><path d="M8.6 9.4h6.8M8.6 12.6h4.8M8.6 15.8h3"/>',
     doc: '<path d="M14 3.2H7.4a2 2 0 0 0-2 2v13.6a2 2 0 0 0 2 2h9.2a2 2 0 0 0 2-2V8z"/><path d="M13.8 3.4v4.8H19"/><path d="M9 13h6M9 16.4h4"/>',
     crop: '<path d="M6.6 2.4v15h15"/><path d="M2.4 6.6h15v15"/>',
+    terminal: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="m7.5 9 3 3-3 3M13.5 15h3"/>',
     minimize: '<path d="M6 12h12"/>',
     close: '<path d="M6.8 6.8l10.4 10.4M17.2 6.8L6.8 17.2"/>',
+    clear: '<path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6"/>',
     send: '<path d="M12 19.2V5.2M5.6 11.6L12 5.2l6.4 6.4"/>',
     stop: '<rect x="7.4" y="7.4" width="9.2" height="9.2" rx="2.2"/>',
     copy: '<rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15 5.6A2.2 2.2 0 0 0 12.8 3.4H5.6a2.2 2.2 0 0 0-2.2 2.2v7.2A2.2 2.2 0 0 0 5.6 15"/>',
@@ -65,7 +67,14 @@
   let currentMode = 'chat'; // chat / selection / fullpage / screenshot
   let contextInfo = '';
   let dragState = null;
-  let setupState = { ready: true, model: '', baseUrl: '', contextMaxChars: 8000 };
+  let setupState = {
+    ready: true,
+    model: '',
+    baseUrl: '',
+    contextMaxChars: 8000,
+    localEnabled: false,
+    localProvider: 'claude'
+  };
 
   const MODE_META = {
     chat: { label: '对话', icon: 'chat', chip: '不带页面上下文' },
@@ -137,7 +146,6 @@
 
     protectInput();
     setupEvents();
-    restorePosition();
     setMode('chat');
     applyTheme('light');
 
@@ -168,6 +176,7 @@
       el('div', { class: 'wp-model-chip' }, modelEl),
       el('div', { class: 'wp-titlebar-actions' },
         iconBtn('settings', '设置', openOptions),
+        iconBtn('clear', '清除上下文', clearContext),
         iconBtn('minimize', '最小化', minimize),
         iconBtn('close', '关闭', close)
       )
@@ -529,6 +538,12 @@
     bubble.classList.add('hidden');
     isMinimized = false;
 
+    // 每次召唤都以当前视口右下角为准，避免恢复旧坐标后跑出浏览器窗口。
+    panel.style.left = 'auto';
+    panel.style.top = 'auto';
+    panel.style.right = '24px';
+    panel.style.bottom = '24px';
+
     updateModeUI();
 
     WP.onPanelActivated && WP.onPanelActivated();
@@ -576,6 +591,8 @@
     updateModeUI();
     updateContextInfo();
     updateChips();
+    onboardEl.hidden = setupState.ready || hasMessages();
+    emptyEl.hidden = !setupState.ready || hasMessages();
 
     if (WP.onSelectionModeSelected) {
       WP.onSelectionModeSelected(mode === 'selection');
@@ -659,7 +676,9 @@
         onclick: requestRegionSelection
       }));
       contextInfo = '[截图模式]';
+      return;
     }
+
   }
 
   // 输入区上方的上下文 chip
@@ -699,7 +718,7 @@
     const text = inputEl.value.trim();
     if (!text) return;
 
-    if (!setupState.ready) {
+    if (!setupState.ready && currentMode !== 'local') {
       showBanner('还没有配置 API Key，先到设置页完成配置才能发送。');
       return;
     }
@@ -729,6 +748,37 @@
     WP.onStopGeneration && WP.onStopGeneration();
   }
 
+  function getActiveModelLabel() {
+    if (setupState.localEnabled) {
+      return setupState.localProvider === 'dsh' ? 'dsh' : 'Claude Code';
+    }
+    return setupState.model || '未配置模型';
+  }
+
+  function clearContext() {
+    if (WP.onClearContext) {
+      WP.onClearContext();
+    } else {
+      clearConversation();
+    }
+  }
+
+  function clearConversation() {
+    if (threadEl) {
+      threadEl.querySelectorAll('.wp-msg-user, .wp-msg-ai').forEach((message) => message.remove());
+    }
+    streamElements = null;
+    streamBuffer = '';
+    rafScheduled = false;
+    if (inputEl) {
+      inputEl.value = '';
+      autoGrow();
+    }
+    if (bannerEl) bannerEl.hidden = true;
+    onboardEl.hidden = setupState.ready || hasMessages();
+    emptyEl.hidden = !setupState.ready || hasMessages();
+  }
+
   // ============ 消息渲染 ============
   function addUserMessage(content) {
     const msg = el('div', { class: 'wp-msg-user' },
@@ -741,7 +791,7 @@
   function addAIMessage() {
     const head = el('div', { class: 'wp-msg-ai-head' });
     head.appendChild(icon('sparkle'));
-    head.appendChild(el('span', { text: setupState.model || 'AI' }));
+    head.appendChild(el('span', { text: getActiveModelLabel() }));
 
     const body = el('div', { class: 'wp-msg-ai-body' });
 
@@ -915,7 +965,7 @@
 
   function updateSendEnabled() {
     if (!sendBtn || sendBtn.classList.contains('is-stop')) return;
-    sendBtn.disabled = !setupState.ready || !inputEl.value.trim();
+    sendBtn.disabled = (!setupState.ready && currentMode !== 'local') || !inputEl.value.trim();
   }
 
   function focusInput() {
@@ -976,6 +1026,7 @@
     addMessage,
     setInputText,
     setContextInfo: (info) => { contextInfo = info; },
+    clearConversation,
     setBusy,
     focusInput,
 
@@ -994,11 +1045,13 @@
         ready: state.ready !== false,
         model: state.model || '',
         baseUrl: state.baseUrl || '',
-        contextMaxChars: state.contextMaxChars || 8000
+        contextMaxChars: state.contextMaxChars || 8000,
+        localEnabled: !!state.localEnabled,
+        localProvider: state.localProvider || 'claude'
       };
 
       if (modelEl) {
-        modelEl.textContent = setupState.model || '未配置模型';
+        modelEl.textContent = getActiveModelLabel();
       }
 
       // 未配置 → 显示引导；否则按有无消息显示空状态

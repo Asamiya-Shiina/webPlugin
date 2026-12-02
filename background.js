@@ -25,6 +25,7 @@ chrome.runtime.onConnect.addListener((port) => {
     for (const [id, rec] of pending) {
       if (rec.tabId === tabId) {
         rec.controller.abort();
+        if (rec.local) cancelLocalRun(rec.bridgeUrl, id);
         pending.delete(id);
       }
     }
@@ -38,10 +39,24 @@ async function onMessage(tabId, port, msg) {
   try {
     switch (msg.type) {
       case 'wp:chat':
-        await startChat(tabId, port, msg);
+        if ((await getSettings()).localEnabled) {
+          await startLocalChat(tabId, msg);
+        } else {
+          await startChat(tabId, port, msg);
+        }
+        break;
+      case 'wp:local':
+        await startLocalChat(tabId, msg);
+        break;
+      case 'wp:local-ocr':
+        await startLocalChat(tabId, msg, 'ocr');
         break;
       case 'wp:ocr':
-        await startChat(tabId, port, msg, 'ocr');
+        if ((await getSettings()).localEnabled) {
+          await startLocalChat(tabId, msg, 'ocr');
+        } else {
+          await startChat(tabId, port, msg, 'ocr');
+        }
         break;
       case 'wp:cancel':
         cancelChat(msg.id);
@@ -62,7 +77,7 @@ async function onMessage(tabId, port, msg) {
   } catch (err) {
     console.error('[WP] Error handling message:', err);
     sendToTab(tabId, {
-      type: msg.type === 'wp:ocr' ? 'wp:ocr-error' : 'wp:error',
+      type: (msg.type === 'wp:ocr' || msg.type === 'wp:local-ocr') ? 'wp:ocr-error' : 'wp:error',
       id: msg.id,
       message: '处理消息时出错：' + err.message
     });
@@ -336,11 +351,146 @@ async function startChat(tabId, port, msg, kind = 'chat') {
   }
 }
 
+
+// 读取本地桥接服务返回的 NDJSON 流。
+async function readNDJSON(response, onMessage) {
+  if (!response.body) throw new Error('本地桥接服务没有返回数据');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  function consumeLine(line) {
+    const value = line.trim();
+    if (!value) return;
+    try {
+      onMessage(JSON.parse(value));
+    } catch (err) {
+      console.warn('[WP] Local bridge JSON parse error:', err);
+    }
+  }
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index;
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        consumeLine(buffer.slice(0, index));
+        buffer = buffer.slice(index + 1);
+      }
+    }
+    buffer += decoder.decode();
+    consumeLine(buffer);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function getLocalBridgeBase(settings) {
+  const raw = (settings.localBridgeUrl || DEFAULTS.localBridgeUrl || '').trim().replace(/\/+$/, '');
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('本地桥接地址格式不正确');
+  }
+
+  const host = url.hostname.toLowerCase();
+  const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+  if (!isLoopback || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+    throw new Error('本地桥接地址必须是 127.0.0.1、localhost 或 [::1]');
+  }
+  return raw;
+}
+
+async function cancelLocalRun(bridgeUrl, id) {
+  if (!bridgeUrl || !id) return;
+  try {
+    await fetch(bridgeUrl + '/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+      signal: AbortSignal.timeout(2000)
+    });
+  } catch {
+    // 后台请求已经取消时，桥接服务可能也随之关闭连接。
+  }
+}
+
+// 通过本机桥接服务运行 Claude Code / dsh。
+async function startLocalChat(tabId, msg, kind = 'chat') {
+  const settings = await getSettings();
+  const eventPrefix = kind === 'ocr' ? 'wp:ocr-' : 'wp:';
+  let bridgeUrl;
+  try {
+    bridgeUrl = getLocalBridgeBase(settings);
+  } catch (err) {
+    sendToTab(tabId, { type: eventPrefix + 'error', id: msg.id, message: err.message });
+    return;
+  }
+
+  const controller = new AbortController();
+  pending.set(msg.id, { controller, tabId, local: true, bridgeUrl });
+  const timeout = setTimeout(() => controller.abort(), 300000);
+  let terminal = null;
+
+  try {
+    const response = await fetch(bridgeUrl + '/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: msg.id,
+        provider: msg.localProvider || settings.localProvider || 'claude',
+        messages: msg.messages || [],
+        systemPrompt: settings.systemPrompt || '',
+        cwd: settings.localCwd || ''
+      }),
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error('本地桥接服务错误（' + response.status + '）：' + text.slice(0, 300));
+    }
+
+    await readNDJSON(response, (event) => {
+      if (event.type === 'chunk' && event.text) {
+        sendToTab(tabId, { type: eventPrefix + 'chunk', id: msg.id, text: event.text });
+      } else if (event.type === 'error') {
+        terminal = 'error';
+        sendToTab(tabId, { type: eventPrefix + 'error', id: msg.id, message: event.message || '本地 CLI 执行失败' });
+      } else if (event.type === 'done') {
+        terminal = 'done';
+      }
+    });
+
+    if (terminal !== 'error') {
+      sendToTab(tabId, { type: eventPrefix + 'done', id: msg.id });
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      sendToTab(tabId, { type: eventPrefix + 'done', id: msg.id, reason: 'aborted' });
+    } else {
+      console.error('[WP] Local CLI error:', err);
+      const message = err.name === 'TypeError' || /fetch failed|network/i.test(err.message || '')
+        ? '无法连接本地桥接服务，请先运行 node tools/local-bridge.js'
+        : (err.message || '本地 CLI 执行失败');
+      sendToTab(tabId, { type: eventPrefix + 'error', id: msg.id, message });
+    }
+  } finally {
+    clearTimeout(timeout);
+    pending.delete(msg.id);
+  }
+}
+
 // 取消对话
 function cancelChat(id) {
   const rec = pending.get(id);
   if (rec) {
     rec.controller.abort();
+    if (rec.local) cancelLocalRun(rec.bridgeUrl, id);
     pending.delete(id);
   }
 }

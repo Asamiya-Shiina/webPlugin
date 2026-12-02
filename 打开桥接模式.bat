@@ -1,0 +1,1 @@
+node tools/local-bridge.js

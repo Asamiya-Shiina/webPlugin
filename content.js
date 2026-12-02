@@ -30,6 +30,8 @@
 
   // 界面设置
   let themeSetting = 'auto';
+  let localEnabled = false;
+  let localProvider = 'claude';
 
   // === 初始化 ===
 
@@ -49,6 +51,7 @@
     // 绑定面板回调
     WP.onSendMessage = handleSendMessage;
     WP.onStopGeneration = handleStopGeneration;
+    WP.onClearContext = handleClearContext;
     WP.onPanelClosed = handlePanelClosed;
     WP.onPanelActivated = handlePanelActivated;
     WP.onSelectionModeSelected = handleSelectionModeSelected;
@@ -89,13 +92,18 @@
     if (!settings) return;
 
     themeSetting = settings.theme || 'auto';
+    localEnabled = !!settings.localEnabled;
 
     WP.panel.setSetupState({
-      ready: hasUsableCredential(settings),
+      ready: hasUsableCredential(settings) || localEnabled,
       model: settings.model || '',
       baseUrl: settings.baseUrl || '',
-      contextMaxChars: settings.contextMaxChars || 8000
+      contextMaxChars: settings.contextMaxChars || 8000,
+      localEnabled,
+      localProvider: settings.localProvider || 'claude',
+      localBridgeUrl: settings.localBridgeUrl || 'http://127.0.0.1:3765'
     });
+    localProvider = settings.localProvider || 'claude';
 
     applyResolvedTheme();
   }
@@ -646,7 +654,14 @@
   }
   // === 消息发送 ===
 
-  function handleSendMessage({ text, mode, contextInfo }) {
+  function clearPageTextSelection() {
+    const selection = window.getSelection?.();
+    if (selection && selection.rangeCount > 0) {
+      selection.removeAllRanges();
+    }
+  }
+
+  function handleSendMessage({ text, mode, contextInfo, localProvider: requestedProvider }) {
     if (mode === 'screenshot') {
       if (!regionSelector && !currentStreamId) {
         const id = generateId();
@@ -658,6 +673,8 @@
 
     // 生成 stream ID
     currentStreamId = generateId();
+
+    const provider = requestedProvider || localProvider || 'claude';
 
     // 组装消息
     let userContent = text;
@@ -674,6 +691,10 @@
       content: userContent
     });
 
+    if (mode === 'selection') {
+      clearPageTextSelection();
+    }
+
     // 裁剪历史
     trimHistory();
 
@@ -682,9 +703,10 @@
 
     // 发送到 background
     sendToBackground({
-      type: 'wp:chat',
+      type: localEnabled ? 'wp:local' : 'wp:chat',
       id: currentStreamId,
-      messages: conversationHistory
+      messages: conversationHistory,
+      localProvider: provider
     });
   }
 
@@ -710,6 +732,26 @@
     });
   }
 
+  function handleClearContext() {
+    const streamId = currentStreamId;
+    if (regionSelector) cancelRegionSelection();
+    currentStreamId = null;
+    ocrBuffer = '';
+    delete window.__WP_PENDING_SCREENSHOT;
+    conversationHistory = [];
+
+    WP.panel.stopStreamMessage?.();
+    WP.panel.setBusy(false, '');
+    WP.panel.clearConversation?.();
+
+    if (streamId) {
+      sendToBackground({
+        type: 'wp:cancel',
+        id: streamId
+      });
+    }
+  }
+
   // 截图结果处理：裁剪选区后交给视觉模型 OCR。
   function handleScreenshotResult(dataUrl) {
     const pending = window.__WP_PENDING_SCREENSHOT;
@@ -726,7 +768,7 @@
         ocrBuffer = '';
         WP.panel.setBusy(true, '正在 OCR 识别...');
         sendToBackground({
-          type: 'wp:ocr',
+          type: localEnabled ? 'wp:local-ocr' : 'wp:ocr',
           id: streamId,
           messages: [{
             role: 'user',

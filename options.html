@@ -33,10 +33,10 @@
         <div class="row">
           <div class="row-label">
             <label for="baseUrl">API 地址</label>
-            <span class="req">必填</span>
+            <span class="req">API 模式必填</span>
           </div>
           <div class="row-control">
-            <input type="url" id="baseUrl" required placeholder="https://api.openai.com/v1"
+            <input type="url" id="baseUrl" placeholder="https://api.openai.com/v1"
                    spellcheck="false" autocomplete="off">
             <small>OpenAI 兼容接口的 base URL。DeepSeek 用 <code>https://api.deepseek.com/v1</code>，本地 Ollama 用 <code>http://127.0.0.1:11434/v1</code>。</small>
           </div>
@@ -45,10 +45,10 @@
         <div class="row">
           <div class="row-label">
             <label for="model">模型名称</label>
-            <span class="req">必填</span>
+            <span class="req">API 模式必填</span>
           </div>
           <div class="row-control">
-            <input type="text" id="model" required list="modelList" placeholder="gpt-4o-mini"
+            <input type="text" id="model" list="modelList" placeholder="gpt-4o-mini"
                    spellcheck="false" autocomplete="off">
             <datalist id="modelList">
               <option value="gpt-4o-mini"></option>
@@ -86,6 +86,60 @@
         </div>
       </section>
 
+      <section class="card">
+        <div class="card-head">
+          <h2>本地 CLI</h2>
+          <p>通过本机桥接调用已安装的 Claude Code 或 dsh，不经过网页 API</p>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="localEnabled">运行模式</label>
+          </div>
+          <div class="row-control">
+            <label class="check">
+              <input type="checkbox" id="localEnabled">
+              <span>启用本地 CLI</span>
+            </label>
+            <small>开启后，对话、选区、全文和截图 OCR 都通过本机桥接调用 CLI。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="localProvider">CLI 工具</label>
+          </div>
+          <div class="row-control">
+            <select id="localProvider">
+              <option value="claude">Claude Code</option>
+              <option value="dsh">dsh</option>
+            </select>
+            <small>需要先启动 <code>node tools/local-bridge.js</code>。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="localBridgeUrl">桥接地址</label>
+          </div>
+          <div class="row-control">
+            <input type="url" id="localBridgeUrl" placeholder="http://127.0.0.1:3765"
+                   spellcheck="false" autocomplete="off">
+            <small>本地桥接服务地址，默认监听 127.0.0.1:3765。</small>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-label">
+            <label for="localCwd">工作目录</label>
+          </div>
+          <div class="row-control">
+            <input type="text" id="localCwd" placeholder="留空使用桥接进程目录"
+                   spellcheck="false" autocomplete="off">
+            <small>Claude Code / dsh 执行时使用的本地目录，可留空。</small>
+          </div>
+        </div>
+      </section>
       <section class="card">
         <div class="card-head">
           <h2>生成</h2>
