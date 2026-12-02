@@ -1,0 +1,22 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# Build (future-proofing)
+node_modules/
+dist/
+build/
+
+# Temp
+*.tmp
+.temp/

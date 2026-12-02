@@ -1,0 +1,72 @@
+{
+  "manifest_version": 3,
+  "name": "网页 AI 浮窗助手",
+  "version": "0.1.0",
+  "description": "在任意网页内使用 OpenAI 兼容大模型，支持选中文本、页面正文与截图上下文。",
+  "minimum_chrome_version": "105",
+
+  "permissions": [
+    "storage",
+    "commands",
+    "contextMenus"
+  ],
+
+  "host_permissions": [
+    "<all_urls>"
+  ],
+
+  "background": {
+    "service_worker": "background.js"
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": [
+        "defaults.js",
+        "extractor.js",
+        "markdown.js",
+        "styles.js",
+        "panel.js",
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false,
+      "match_about_blank": false
+    }
+  ],
+
+  "commands": {
+    "toggle-panel": {
+      "suggested_key": {
+        "default": "Alt+K",
+        "mac": "Alt+K"
+      },
+      "description": "显示 / 隐藏网页内 AI 浮窗"
+    }
+  },
+
+  "action": {
+    "default_title": "网页 AI 浮窗助手",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

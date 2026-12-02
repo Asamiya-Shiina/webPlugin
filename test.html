@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>扩展功能测试页</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;
+      padding: 20px;
+      line-height: 1.6;
+    }
+    h1 { color: #667eea; }
+    .test-section {
+      margin: 30px 0;
+      padding: 20px;
+      background: #f9fafb;
+      border-radius: 8px;
+    }
+    textarea, input {
+      width: 100%;
+      padding: 10px;
+      margin: 10px 0;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .highlight {
+      background: yellow;
+      padding: 2px 4px;
+    }
+    code {
+      background: #f0f0f0;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-family: monospace;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧪 网页 AI 浮窗助手 - 测试页</h1>
+
+  <div class="test-section">
+    <h2>1️⃣ 快捷键测试</h2>
+    <p>按 <code>Alt+K</code> 应该能打开/关闭浮窗</p>
+    <p><strong>测试步骤：</strong></p>
+    <ol>
+      <li>按 <code>Alt+K</code> → 浮窗应出现在右下角</li>
+      <li>再按一次 <code>Alt+K</code> → 浮窗应关闭</li>
+    </ol>
+    <p>❗ 如果不工作，打开 <code>edge://extensions/shortcuts</code> 检查快捷键是否被占用</p>
+  </div>
+
+  <div class="test-section">
+    <h2>2️⃣ 焦点保持测试</h2>
+    <p>浮窗打开时，下面的输入框应该保持焦点</p>
+    <input type="text" placeholder="在这里输入一些文字，然后按 Alt+K 打开浮窗">
+    <textarea rows="3" placeholder="或在这里输入多行文本"></textarea>
+    <p><strong>测试步骤：</strong></p>
+    <ol>
+      <li>在上面的输入框输入文字</li>
+      <li>记住光标位置</li>
+      <li>按 <code>Alt+K</code> 打开浮窗</li>
+      <li>输入框焦点应该还在（不要失去光标）</li>
+      <li>关闭浮窗后，光标应该恢复到原位置</li>
+    </ol>
+  </div>
+
+  <div class="test-section">
+    <h2>3️⃣ 选中文本测试</h2>
+    <p>用鼠标选中下面这段话：</p>
+    <p><span class="highlight">这是一段测试文本。请选中我，然后在浮窗里选择"📝 选中文本"模式，问 AI 关于这段话的问题。</span></p>
+    <p><strong>测试步骤：</strong></p>
+    <ol>
+      <li>选中上面高亮的文字</li>
+      <li>按 <code>Alt+K</code> 打开浮窗</li>
+      <li>点击"📝 选中文本"按钮</li>
+      <li>输入"总结一下"并发送</li>
+      <li>观察浮窗中是否出现 AI 回复</li>
+    </ol>
+  </div>
+
+  <div class="test-section">
+    <h2>4️⃣ 控制台调试</h2>
+    <p>按 <code>F12</code> 打开开发者工具，切换到 Console 标签</p>
+    <p><strong>检查项：</strong></p>
+    <ul>
+      <li>是否有 <code>[WP] Content script loaded</code></li>
+      <li>是否有 <code>[WP] Initialized</code></li>
+      <li>是否有 <code>[WP] Port connected</code></li>
+      <li>是否有红色错误</li>
+    </ul>
+    <p>发送消息后应该看到：</p>
+    <ul>
+      <li><code>[WP Panel] Starting stream message</code></li>
+      <li><code>[WP] Chunk received</code></li>
+      <li><code>[WP Panel] Update stream</code></li>
+      <li><code>[WP Panel] Finishing stream</code></li>
+    </ul>
+  </div>
+
+  <div class="test-section">
+    <h2>5️⃣ 右键菜单测试</h2>
+    <p>选中下面的文字，右键应该看到"发送给网页助手"</p>
+    <p><strong>测试文本：</strong>Rust 是一门系统编程语言，专注于安全、并发和性能。</p>
+  </div>
+
+  <article>
+    <h2>📄 长文章测试（用于"页面全文"模式）</h2>
+    <p>JavaScript 是一种高级的、解释型的编程语言。它是一门基于原型、函数先行的语言，是一门多范式的语言，它支持面向对象程序设计、指令式编程以及函数式编程。</p>
+    <p>JavaScript 最初由 Netscape 的 Brendan Eich 设计，最初命名为 LiveScript，但很快就改名为 JavaScript。JavaScript 现在已经成为互联网上最流行的脚本语言之一。</p>
+    <p>JavaScript 通常用于为网页添加各式各样的动态功能，为用户提供更流畅美观的浏览效果。通常 JavaScript 脚本是通过嵌入在 HTML 中来实现自身的功能的。</p>
+  </article>
+
+  <script>
+    console.log('%c🧪 测试页已加载', 'color: #667eea; font-weight: bold; font-size: 16px;');
+    console.log('1. 确保扩展已安装并启用');
+    console.log('2. 按 Alt+K 打开浮窗');
+    console.log('3. 查看上面的 Console 输出是否有 [WP] 相关日志');
+  </script>
+</body>
+</html>
