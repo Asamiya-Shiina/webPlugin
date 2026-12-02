@@ -654,6 +654,13 @@
   }
   // === 消息发送 ===
 
+  function clearPageTextSelection() {
+    const selection = window.getSelection?.();
+    if (selection && selection.rangeCount > 0) {
+      selection.removeAllRanges();
+    }
+  }
+
   function handleSendMessage({ text, mode, contextInfo, localProvider: requestedProvider }) {
     if (mode === 'screenshot') {
       if (!regionSelector && !currentStreamId) {
@@ -683,6 +690,10 @@
       role: 'user',
       content: userContent
     });
+
+    if (mode === 'selection') {
+      clearPageTextSelection();
+    }
 
     // 裁剪历史
     trimHistory();

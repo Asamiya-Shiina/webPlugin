@@ -9,7 +9,6 @@ const { StringDecoder } = require('string_decoder');
 const HOST = process.env.WP_BRIDGE_HOST || '127.0.0.1';
 const PORT = Number(process.env.WP_BRIDGE_PORT || 3765);
 const MAX_BODY = 8 * 1024 * 1024;
-const OCR_IMAGE_ROOT = path.resolve(__dirname, '..', 'Temp', 'OcrImages');
 const activeRuns = new Map();
 
 function writeJson(res, status, value) {
@@ -119,15 +118,16 @@ function imageDataUrls(messages) {
   return urls;
 }
 
-function saveImageDataUrl(dataUrl) {
+function saveImageDataUrl(dataUrl, workingDirectory) {
   const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([\s\S]+)$/i.exec(dataUrl);
   if (!match) return null;
 
   const extension = match[1].toLowerCase() === 'image/jpeg' || match[1].toLowerCase() === 'image/jpg'
     ? 'jpg'
     : match[1].split('/')[1];
-  fs.mkdirSync(OCR_IMAGE_ROOT, { recursive: true });
-  const directory = fs.mkdtempSync(path.join(OCR_IMAGE_ROOT, 'run-'));
+  const imageRoot = path.resolve(workingDirectory, 'Temp', 'OcrImages');
+  fs.mkdirSync(imageRoot, { recursive: true });
+  const directory = fs.mkdtempSync(path.join(imageRoot, 'run-'));
   const filePath = path.join(directory, 'screenshot.' + extension);
   fs.writeFileSync(filePath, Buffer.from(match[2], 'base64'));
   return { directory, filePath };
@@ -232,11 +232,12 @@ function runCli(request, res) {
     return writeJson(res, 400, { error: err.message });
   }
 
+  const workingDirectory = request.cwd ? path.resolve(request.cwd) : process.cwd();
   const tempDirectories = [];
   const imagePaths = [];
   try {
     for (const dataUrl of imageDataUrls(request.messages)) {
-      const saved = saveImageDataUrl(dataUrl);
+      const saved = saveImageDataUrl(dataUrl, workingDirectory);
       if (saved) {
         tempDirectories.push(saved.directory);
         imagePaths.push(saved.filePath);
@@ -286,7 +287,7 @@ function runCli(request, res) {
       childEnv.ELECTRON_RUN_AS_NODE = '1';
     }
     record.child = spawn(cli.command, args, {
-      cwd: request.cwd || process.cwd(),
+      cwd: workingDirectory,
       env: childEnv,
       shell: cli.shell,
       detached: process.platform !== 'win32',
