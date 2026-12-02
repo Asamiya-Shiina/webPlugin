@@ -16,6 +16,7 @@
     select: '<path d="M4.2 7.4V4.8h2.6M19.8 7.4V4.8h-2.6M4.2 16.6v2.6h2.6M19.8 16.6v2.6h-2.6"/><path d="M8.6 9.4h6.8M8.6 12.6h4.8M8.6 15.8h3"/>',
     doc: '<path d="M14 3.2H7.4a2 2 0 0 0-2 2v13.6a2 2 0 0 0 2 2h9.2a2 2 0 0 0 2-2V8z"/><path d="M13.8 3.4v4.8H19"/><path d="M9 13h6M9 16.4h4"/>',
     crop: '<path d="M6.6 2.4v15h15"/><path d="M2.4 6.6h15v15"/>',
+    terminal: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="m7.5 9 3 3-3 3M13.5 15h3"/>',
     minimize: '<path d="M6 12h12"/>',
     close: '<path d="M6.8 6.8l10.4 10.4M17.2 6.8L6.8 17.2"/>',
     send: '<path d="M12 19.2V5.2M5.6 11.6L12 5.2l6.4 6.4"/>',
@@ -62,16 +63,25 @@
 
   // ============ 状态 ============
   let isMinimized = false;
-  let currentMode = 'chat'; // chat / selection / fullpage / screenshot
+  let currentMode = 'chat'; // chat / selection / fullpage / screenshot / local
   let contextInfo = '';
   let dragState = null;
-  let setupState = { ready: true, model: '', baseUrl: '', contextMaxChars: 8000 };
+  let localProvider = 'claude';
+  let setupState = {
+    ready: true,
+    model: '',
+    baseUrl: '',
+    contextMaxChars: 8000,
+    localProvider: 'claude',
+    localBridgeUrl: 'http://127.0.0.1:3765'
+  };
 
   const MODE_META = {
     chat: { label: '对话', icon: 'chat', chip: '不带页面上下文' },
     selection: { label: '选区', icon: 'select', chip: '选中的文字' },
     fullpage: { label: '全文', icon: 'doc', chip: '页面全文' },
-    screenshot: { label: '截图', icon: 'crop', chip: '截图区域' }
+    screenshot: { label: '截图', icon: 'crop', chip: '截图区域' },
+    local: { label: '本地 CLI', icon: 'terminal', chip: '本机命令行' }
   };
 
   // ============ 工具 ============
@@ -175,7 +185,7 @@
 
     // ---- 来源分段控件 ----
     const modebar = el('div', { class: 'wp-modebar' });
-    for (const key of ['chat', 'selection', 'fullpage', 'screenshot']) {
+    for (const key of ['chat', 'selection', 'fullpage', 'screenshot', 'local']) {
       const meta = MODE_META[key];
       const btn = el('button', {
         class: 'wp-mode-btn',
@@ -576,6 +586,8 @@
     updateModeUI();
     updateContextInfo();
     updateChips();
+    onboardEl.hidden = currentMode === 'local' || setupState.ready || hasMessages();
+    emptyEl.hidden = currentMode === 'local' || !setupState.ready || hasMessages();
 
     if (WP.onSelectionModeSelected) {
       WP.onSelectionModeSelected(mode === 'selection');
@@ -659,6 +671,30 @@
         onclick: requestRegionSelection
       }));
       contextInfo = '[截图模式]';
+      return;
+    }
+
+    if (currentMode === 'local') {
+      contextTitleEl.textContent = '本地 CLI';
+      contextMetaEl.textContent = '不经过网页 API';
+
+      const providerSelect = el('select', {
+        class: 'wp-context-action',
+        title: '选择本地 CLI'
+      });
+      providerSelect.appendChild(el('option', { value: 'claude', text: 'Claude Code' }));
+      providerSelect.appendChild(el('option', { value: 'dsh', text: 'dsh' }));
+      providerSelect.value = localProvider;
+      providerSelect.addEventListener('change', () => {
+        localProvider = providerSelect.value;
+        updateChips();
+      });
+      contextBodyEl.appendChild(providerSelect);
+      contextBodyEl.appendChild(el('div', {
+        class: 'wp-context-preview',
+        text: '需要先在本机启动 node tools/local-bridge.js'
+      }));
+      contextInfo = '[本地 CLI]';
     }
   }
 
@@ -680,6 +716,8 @@
     } else if (currentMode === 'fullpage') {
       const ctx = WP.extractor.getFullPageContext(setupState.contextMaxChars || 8000);
       text = `页面全文 · 约 ${ctx.tokens} tokens`;
+    } else if (currentMode === 'local') {
+      text = localProvider === 'dsh' ? '本地 dsh' : '本地 Claude Code';
     }
 
     chip.appendChild(el('span', { text }));
@@ -699,7 +737,7 @@
     const text = inputEl.value.trim();
     if (!text) return;
 
-    if (!setupState.ready) {
+    if (!setupState.ready && currentMode !== 'local') {
       showBanner('还没有配置 API Key，先到设置页完成配置才能发送。');
       return;
     }
@@ -718,7 +756,8 @@
       WP.onSendMessage({
         text,
         mode: currentMode,
-        contextInfo
+        contextInfo,
+        localProvider
       });
     } else {
       console.error('[WP] onSendMessage callback not set!');
@@ -915,7 +954,7 @@
 
   function updateSendEnabled() {
     if (!sendBtn || sendBtn.classList.contains('is-stop')) return;
-    sendBtn.disabled = !setupState.ready || !inputEl.value.trim();
+    sendBtn.disabled = (!setupState.ready && currentMode !== 'local') || !inputEl.value.trim();
   }
 
   function focusInput() {
@@ -994,16 +1033,19 @@
         ready: state.ready !== false,
         model: state.model || '',
         baseUrl: state.baseUrl || '',
-        contextMaxChars: state.contextMaxChars || 8000
+        contextMaxChars: state.contextMaxChars || 8000,
+        localProvider: state.localProvider || 'claude',
+        localBridgeUrl: state.localBridgeUrl || 'http://127.0.0.1:3765'
       };
+      localProvider = setupState.localProvider;
 
       if (modelEl) {
-        modelEl.textContent = setupState.model || '未配置模型';
+        modelEl.textContent = setupState.model || '本地 CLI';
       }
 
       // 未配置 → 显示引导；否则按有无消息显示空状态
-      onboardEl.hidden = setupState.ready || hasMessages();
-      emptyEl.hidden = !setupState.ready || hasMessages();
+      onboardEl.hidden = currentMode === 'local' || setupState.ready || hasMessages();
+      emptyEl.hidden = currentMode === 'local' || !setupState.ready || hasMessages();
 
       updateSendEnabled();
     },

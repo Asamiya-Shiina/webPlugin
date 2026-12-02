@@ -9,6 +9,9 @@
     maxTokens: 0, // 0 表示不发送该字段
     contextMaxChars: 8000,
     allowHttpLocalhost: true, // 允许 http://127.0.0.1 / localhost（Ollama/LM Studio）
+    localProvider: 'claude', // claude / dsh
+    localBridgeUrl: 'http://127.0.0.1:3765',
+    localCwd: '',
     theme: 'auto' // auto / dark / light
   };
 

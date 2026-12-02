@@ -30,6 +30,7 @@
 
   // 界面设置
   let themeSetting = 'auto';
+  let localProvider = 'claude';
 
   // === 初始化 ===
 
@@ -94,8 +95,11 @@
       ready: hasUsableCredential(settings),
       model: settings.model || '',
       baseUrl: settings.baseUrl || '',
-      contextMaxChars: settings.contextMaxChars || 8000
+      contextMaxChars: settings.contextMaxChars || 8000,
+      localProvider: settings.localProvider || 'claude',
+      localBridgeUrl: settings.localBridgeUrl || 'http://127.0.0.1:3765'
     });
+    localProvider = settings.localProvider || 'claude';
 
     applyResolvedTheme();
   }
@@ -646,7 +650,7 @@
   }
   // === 消息发送 ===
 
-  function handleSendMessage({ text, mode, contextInfo }) {
+  function handleSendMessage({ text, mode, contextInfo, localProvider: requestedProvider }) {
     if (mode === 'screenshot') {
       if (!regionSelector && !currentStreamId) {
         const id = generateId();
@@ -658,6 +662,8 @@
 
     // 生成 stream ID
     currentStreamId = generateId();
+
+    const provider = requestedProvider || localProvider || 'claude';
 
     // 组装消息
     let userContent = text;
@@ -682,9 +688,10 @@
 
     // 发送到 background
     sendToBackground({
-      type: 'wp:chat',
+      type: mode === 'local' ? 'wp:local' : 'wp:chat',
       id: currentStreamId,
-      messages: conversationHistory
+      messages: conversationHistory,
+      localProvider: provider
     });
   }
 
