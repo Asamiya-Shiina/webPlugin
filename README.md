@@ -118,18 +118,6 @@
 - Port 长连接 + SSE 流式解析
 - 自研轻量 Markdown 渲染器（防 XSS）
 
-## 界面预览
-
-`preview.html` 是一个独立预览页，直接加载 `styles.js` / `panel.js` 等脚本渲染浮窗，方便在不安装扩展的情况下调整界面：
-
-| 参数 | 说明 |
-| --- | --- |
-| `preview.html` | 对话 + 页面全文模式 |
-| `preview.html?state=empty` | 空状态（快捷入口） |
-| `preview.html?state=onboard` | 首次使用引导 |
-| `preview.html?state=selection` | 选区模式 |
-| `preview.html?theme=dark` | 深色主题 |
-
 ## 许可
 
 本项目仅供学习和个人使用。
