@@ -38,11 +38,56 @@
     WP.onSendMessage = handleSendMessage;
     WP.onStopGeneration = handleStopGeneration;
     WP.onPanelClosed = handlePanelClosed;
+    WP.onPanelActivated = handlePanelActivated;
 
     // 建立 Port 连接
     connectPort();
 
     console.log('[WP] Initialized');
+  }
+
+  // === 焦点保存/恢复 ===
+
+  function handlePanelActivated() {
+    console.log('[WP] Panel activated, saving page focus');
+    savePageFocus();
+  }
+
+  function savePageFocus() {
+    // 如果浮窗已经有焦点，不要覆盖
+    if (shadow && shadow.activeElement) {
+      console.log('[WP] Shadow already has focus, not saving');
+      return;
+    }
+
+    const el = document.activeElement;
+    if (!el || el === document.body || el === host) return;
+
+    const record = {
+      el,
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      selectionStart: null,
+      selectionEnd: null,
+      range: null
+    };
+
+    // 保存输入框选区
+    if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') &&
+        typeof el.selectionStart === 'number') {
+      record.selectionStart = el.selectionStart;
+      record.selectionEnd = el.selectionEnd;
+    }
+    // 保存 contenteditable 选区
+    else if (el.isContentEditable) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        record.range = sel.getRangeAt(0).cloneRange();
+      }
+    }
+
+    savedFocus = record;
+    console.log('[WP] Saved page focus:', el.tagName);
   }
 
   // === Port 连接 ===
@@ -163,40 +208,8 @@
     }
   }
 
-  // === 焦点保存/恢复 ===
-
-  function savePageFocus() {
-    // 如果浮窗已经有焦点，不要覆盖
-    if (shadow && shadow.activeElement) return;
-
-    const el = document.activeElement;
-    if (!el || el === document.body || el === host) return;
-
-    const record = {
-      el,
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-      selectionStart: null,
-      selectionEnd: null,
-      range: null
-    };
-
-    // 保存输入框选区
-    if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') &&
-        typeof el.selectionStart === 'number') {
-      record.selectionStart = el.selectionStart;
-      record.selectionEnd = el.selectionEnd;
-    }
-    // 保存 contenteditable 选区
-    else if (el.isContentEditable) {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        record.range = sel.getRangeAt(0).cloneRange();
-      }
-    }
-
-    savedFocus = record;
-    console.log('[WP] Saved page focus');
+  function handlePanelClosed() {
+    restorePageFocus();
   }
 
   function restorePageFocus() {
@@ -229,10 +242,6 @@
     } catch (err) {
       console.warn('[WP] Failed to restore focus:', err);
     }
-  }
-
-  function handlePanelClosed() {
-    restorePageFocus();
   }
 
   // === 消息发送 ===

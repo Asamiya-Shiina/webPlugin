@@ -194,6 +194,12 @@
   function setupEvents() {
     const header = panel.querySelector('.wp-header');
 
+    // 点击面板任何地方时，通知 content.js 保存页面焦点
+    panel.addEventListener('mousedown', (e) => {
+      console.log('[WP] Panel mousedown, calling onPanelActivated');
+      WP.onPanelActivated && WP.onPanelActivated();
+    }, true); // 捕获阶段
+
     // 拖动
     header.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('.wp-header-btn')) return;
@@ -264,11 +270,15 @@
     bubble.classList.add('hidden');
     isMinimized = false;
 
-    if (focusInput) {
-      inputEl.focus();
-    }
-
     updateModeUI();
+
+    if (focusInput) {
+      // 延迟聚焦，确保面板已显示
+      setTimeout(() => {
+        inputEl.focus();
+        console.log('[WP] Input focused after show');
+      }, 50);
+    }
   }
 
   // 隐藏面板
