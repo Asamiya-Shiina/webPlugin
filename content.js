@@ -92,7 +92,13 @@
 
     // 关键：让页面元素失焦，阻止它继续抢焦点
     el.blur();
-    console.log('[WP] Blurred page element to prevent focus stealing');
+
+    // 更激进：临时禁用页面元素
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+      el.setAttribute('data-wp-disabled', 'true');
+      el.disabled = true;
+      console.log('[WP] Temporarily disabled page input to prevent focus stealing');
+    }
   }
 
   // === Port 连接 ===
@@ -227,9 +233,18 @@
     savedFocus = null;
 
     const target = record.el;
-    if (!target || !target.isConnected || target.disabled) return;
+    if (!target || !target.isConnected) return;
 
     try {
+      // 重新启用之前禁用的元素
+      if (target.hasAttribute('data-wp-disabled')) {
+        target.disabled = false;
+        target.removeAttribute('data-wp-disabled');
+        console.log('[WP] Re-enabled page input');
+      }
+
+      if (target.disabled) return; // 如果本身就是 disabled，不恢复焦点
+
       target.focus({ preventScroll: true });
 
       // 恢复选区
