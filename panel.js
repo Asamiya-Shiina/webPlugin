@@ -147,7 +147,6 @@
 
     protectInput();
     setupEvents();
-    restorePosition();
     setMode('chat');
     applyTheme('light');
 
@@ -538,6 +537,12 @@
     panel.classList.remove('hidden');
     bubble.classList.add('hidden');
     isMinimized = false;
+
+    // 每次召唤都以当前视口右下角为准，避免恢复旧坐标后跑出浏览器窗口。
+    panel.style.left = 'auto';
+    panel.style.top = 'auto';
+    panel.style.right = '24px';
+    panel.style.bottom = '24px';
 
     updateModeUI();
 
