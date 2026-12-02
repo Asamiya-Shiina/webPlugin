@@ -420,6 +420,7 @@ function sendToTab(tabId, msg) {
   const port = ports.get(tabId);
   if (port) {
     try {
+      console.log('[WP] sendToTab', msg.type, '-> tab', tabId, 'via port');
       port.postMessage(msg);
       return;
     } catch (err) {
@@ -428,6 +429,7 @@ function sendToTab(tabId, msg) {
   }
 
   // 回退到 tabs.sendMessage
+  console.log('[WP] sendToTab', msg.type, '-> tab', tabId, 'via tabs.sendMessage');
   chrome.tabs.sendMessage(tabId, msg).catch(() => {
     console.warn('[WP] tabs.sendMessage failed for tab', tabId);
   });
@@ -435,6 +437,7 @@ function sendToTab(tabId, msg) {
 
 // 命令：toggle 浮窗
 chrome.commands.onCommand.addListener((cmd) => {
+  console.log('[WP] command fired:', cmd);
   if (cmd === 'toggle-panel') {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       if (tabs[0]) {
@@ -446,6 +449,7 @@ chrome.commands.onCommand.addListener((cmd) => {
 
 // 图标点击：同样 toggle
 chrome.action.onClicked.addListener((tab) => {
+  console.log('[WP] action clicked, tab:', tab?.id);
   sendToTab(tab.id, { type: 'wp:toggle' });
 });
 

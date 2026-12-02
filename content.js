@@ -19,6 +19,9 @@
   let regionSelector = null;
   let ocrBuffer = '';
 
+  // 上次处理浮窗开关的时间戳（用于去重重复派发的开关指令）
+  let lastToggleAt = 0;
+
   // 焦点保存
   let savedFocus = null;
   let panelFocusLock = false;
@@ -318,11 +321,18 @@
     console.log('[WP] Received:', msg.type, msg);
 
     switch (msg.type) {
-      case 'wp:toggle':
+      case 'wp:toggle': {
+        // 同一个快捷键可能从多个来源重复派发（扩展命令 + 页面脚本 / 连按），
+        // 短时间内只响应一次，避免面板被「打开后立刻关闭」而看起来毫无反应
+        const now = Date.now();
+        if (now - lastToggleAt < 300) break;
+        lastToggleAt = now;
+
         // 快捷键触发时立即保存焦点（在浮窗出现之前）
         savePageFocus();
         WP.panel.toggle();
         break;
+      }
 
       case 'wp:use-selection':
         handleUseSelection();
