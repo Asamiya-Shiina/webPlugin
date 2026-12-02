@@ -89,6 +89,10 @@
 
     savedFocus = record;
     console.log('[WP] Saved page focus:', el.tagName);
+
+    // 关键：让页面元素失焦，阻止它继续抢焦点
+    el.blur();
+    console.log('[WP] Blurred page element to prevent focus stealing');
   }
 
   // === Port 连接 ===
