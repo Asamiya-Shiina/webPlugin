@@ -137,15 +137,18 @@
     });
 
     // 手动绑定事件（避免 el() 函数的 on 前缀问题）
-    inputEl.addEventListener('keydown', handleInputKeydown);
-    inputEl.addEventListener('focus', () => {
-      console.log('[WP] Input focused');
-      console.log('[WP] Shadow activeElement:', shadow.activeElement?.tagName);
+    // Keep page-level keyboard and IME handlers from seeing panel input.
+    const inputEventTypes = [
+      'keydown', 'keypress', 'keyup',
+      'beforeinput', 'input',
+      'compositionstart', 'compositionupdate', 'compositionend'
+    ];
+    inputEventTypes.forEach((type) => {
+      inputEl.addEventListener(type, (e) => e.stopPropagation());
     });
+    inputEl.addEventListener('keydown', handleInputKeydown);
+
     inputEl.addEventListener('blur', (e) => {
-      console.log('[WP] Input blurred!');
-      console.log('[WP] Document activeElement:', document.activeElement?.tagName, document.activeElement?.id);
-      console.log('[WP] Related target:', e.relatedTarget?.tagName);
 
       // 如果浮窗还打开着，并且焦点不是转移到浮窗内其他元素（如按钮）
       // 那么说明页面在抢焦点，立即抢回来
@@ -153,18 +156,14 @@
         const relatedTarget = e.relatedTarget;
         // 如果焦点转移到了浮窗外部（shadow 外），抢回来
         if (!relatedTarget || !shadow.contains(relatedTarget)) {
-          console.log('[WP] Focus stolen by page, reclaiming!');
           setTimeout(() => {
             inputEl.focus();
           }, 0);
         }
       }
     });
-    inputEl.addEventListener('input', (e) => {
-      console.log('[WP] Input changed, value length:', e.target.value.length);
-    });
+
     inputEl.addEventListener('click', (e) => {
-      console.log('[WP] Input clicked');
       e.preventDefault();
       e.stopPropagation();
 
@@ -173,16 +172,13 @@
 
       setTimeout(() => {
         e.target.focus();
-        console.log('[WP] Force focused (delayed), activeElement:', shadow.activeElement?.tagName);
       }, 10);
 
       setTimeout(() => {
         e.target.focus();
-        console.log('[WP] Force focused (delayed 2), activeElement:', shadow.activeElement?.tagName);
       }, 50);
     });
     inputEl.addEventListener('mousedown', (e) => {
-      console.log('[WP] Input mousedown');
       e.preventDefault(); // 阻止默认行为
       e.stopPropagation(); // 阻止冒泡到 panel
 
@@ -191,9 +187,6 @@
 
       setTimeout(() => {
         e.target.focus();
-        console.log('[WP] Input force focused from mousedown');
-        console.log('[WP] Shadow activeElement:', shadow.activeElement?.tagName);
-        console.log('[WP] Document activeElement:', document.activeElement?.tagName, document.activeElement?.id);
       }, 0);
     });
 
@@ -246,7 +239,6 @@
 
     // 点击面板任何地方时，通知 content.js 保存页面焦点
     panel.addEventListener('mousedown', (e) => {
-      console.log('[WP] Panel mousedown, calling onPanelActivated');
       WP.onPanelActivated && WP.onPanelActivated();
     }, true); // 捕获阶段
 
@@ -286,13 +278,13 @@
       }
     });
 
-    // 仅拦截 Escape 键，不阻止其他按键事件
+    // Do not let panel keyboard events reach the host page.
     panel.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         close();
       }
-      // 移除通用的 stopPropagation，让输入框正常工作
+      e.stopPropagation();
     }, false); // 改为冒泡阶段，不用捕获
 
     // 窗口 resize 时重新 clamp
@@ -310,8 +302,7 @@
     });
 
     // 测试输入框
-    console.log('[WP] Input element:', inputEl);
-    console.log('[WP] Input is focusable:', inputEl.tabIndex >= 0 || inputEl.tabIndex === -1);
+
   }
 
   // 显示面板
@@ -330,7 +321,6 @@
       // 延迟聚焦，确保面板已显示
       setTimeout(() => {
         inputEl.focus();
-        console.log('[WP] Input focused after show');
       }, 50);
     }
   }
@@ -424,12 +414,50 @@
     }
   }
 
+  function replaceInputSelection(text) {
+    if (!inputEl) return;
+
+    const start = inputEl.selectionStart ?? inputEl.value.length;
+    const end = inputEl.selectionEnd ?? start;
+    inputEl.setRangeText(text, start, end, 'end');
+  }
+
+  function deleteInputSelection(backward) {
+    if (!inputEl) return;
+
+    let start = inputEl.selectionStart ?? 0;
+    let end = inputEl.selectionEnd ?? start;
+    if (start === end) {
+      if (backward && start > 0) start -= 1;
+      if (!backward && end < inputEl.value.length) end += 1;
+    }
+    inputEl.setRangeText('', start, end, 'end');
+  }
+
   // 输入框键盘事件
   function handleInputKeydown(e) {
-    console.log('[WP] Input keydown:', e.key, 'isComposing:', e.isComposing);
+
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       sendMessage();
+      return;
+    }
+
+    // 网页可能在 keydown 阶段抢焦点或阻止默认输入，直接更新插件输入框。
+    if (!e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Enter' && e.shiftKey) {
+        e.preventDefault();
+        replaceInputSelection('\n');
+      } else if (e.key.length === 1) {
+        e.preventDefault();
+        replaceInputSelection(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        deleteInputSelection(true);
+      } else if (e.key === 'Delete') {
+        e.preventDefault();
+        deleteInputSelection(false);
+      }
     }
   }
 
@@ -442,8 +470,12 @@
       return;
     }
 
-    // 更新上下文信息（模式可能变了）
-    updateContextInfo();
+    // 注意：不要在这里调用 updateContextInfo()！
+    // 因为页面选择可能已经消失（用户点击输入框后）
+    // contextInfo 应该在切换模式时就已经设置好了
+
+    console.log('[WP] Current mode:', currentMode);
+    console.log('[WP] Context info:', contextInfo ? contextInfo.substring(0, 100) + '...' : '(empty)');
 
     // 添加用户消息
     addMessage('user', text);
@@ -610,6 +642,7 @@
     hide,
     toggle,
     minimize,
+    isOpen: () => !!panel && !panel.classList.contains('hidden'),
     restore,
     close,
     setMode,
@@ -618,13 +651,15 @@
     setInputText: (text) => {
       if (inputEl) {
         inputEl.value = text;
-        console.log('[WP Panel] Set input text:', text);
       }
+    },
+    setContextInfo: (info) => {
+      contextInfo = info;
+      console.log('[WP Panel] Set context info, length:', info ? info.length : 0);
     },
     focusInput: () => {
       if (inputEl) {
         inputEl.focus();
-        console.log('[WP Panel] Focused input');
       }
     },
     startStreamMessage: () => {

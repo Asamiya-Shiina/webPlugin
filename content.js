@@ -19,6 +19,7 @@
 
   // 焦点保存
   let savedFocus = null;
+  let panelFocusLock = false;
 
   // === 初始化 ===
 
@@ -40,6 +41,7 @@
     WP.onStopGeneration = handleStopGeneration;
     WP.onPanelClosed = handlePanelClosed;
     WP.onPanelActivated = handlePanelActivated;
+    installFocusGuard();
 
     // 建立 Port 连接
     connectPort();
@@ -50,8 +52,38 @@
   // === 焦点保存/恢复 ===
 
   function handlePanelActivated() {
-    console.log('[WP] Panel activated, saving page focus');
+    panelFocusLock = true;
     savePageFocus();
+  }
+
+  function handlePanelClosed() {
+    panelFocusLock = false;
+    console.log('[WP] savedFocus:', savedFocus);
+    restorePageFocus();
+  }
+
+  function installFocusGuard() {
+    document.addEventListener('focusin', (event) => {
+      if (!panelFocusLock || !host || host.style.display === 'none') return;
+      if (typeof WP.panel.isOpen === 'function' && !WP.panel.isOpen()) return;
+
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+      if (path.includes(host)) return;
+
+      const target = event.target;
+      if (!target || typeof target.matches !== 'function' ||
+          !target.matches('input, textarea, select, [contenteditable="true"], [role="textbox"]')) {
+        return;
+      }
+      event.stopImmediatePropagation();
+      target.blur();
+
+      setTimeout(() => {
+        if (panelFocusLock && shadow && !shadow.activeElement) {
+          WP.panel.focusInput();
+        }
+      }, 0);
+    }, true);
   }
 
   function savePageFocus() {
@@ -63,13 +95,11 @@
 
     // 如果浮窗已经有焦点，不要保存（但这不应该发生在第一次）
     if (shadow && shadow.activeElement) {
-      console.log('[WP] Shadow already has focus, not saving');
       return;
     }
 
     const el = document.activeElement;
     if (!el || el === document.body || el === host) {
-      console.log('[WP] No focusable element to save');
       return;
     }
 
@@ -97,7 +127,6 @@
     }
 
     savedFocus = record;
-    console.log('[WP] Saved page focus:', el.tagName, el.id || '(no id)');
 
     // 关键：让页面元素失焦，阻止它继续抢焦点
     el.blur();
@@ -106,7 +135,6 @@
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
       el.setAttribute('data-wp-disabled', 'true');
       el.disabled = true;
-      console.log('[WP] Temporarily disabled page input to prevent focus stealing');
     }
   }
 
@@ -167,7 +195,6 @@
     switch (msg.type) {
       case 'wp:toggle':
         // 快捷键触发时立即保存焦点（在浮窗出现之前）
-        console.log('[WP] Toggle received, saving focus first');
         savePageFocus();
         WP.panel.toggle();
         break;
@@ -229,12 +256,6 @@
         }
         break;
     }
-  }
-
-  function handlePanelClosed() {
-    console.log('[WP] Panel closed, restoring page focus');
-    console.log('[WP] savedFocus:', savedFocus);
-    restorePageFocus();
   }
 
   function restorePageFocus() {

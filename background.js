@@ -91,6 +91,18 @@ function validateUrl(urlStr, allowLocal) {
   }
 }
 
+// 本地 HTTP 服务通常不需要 API Key；远程服务必须配置 Key。
+function isLocalHttpUrl(urlStr) {
+  try {
+    const url = new URL(urlStr);
+    if (url.protocol !== 'http:') return false;
+    const host = url.hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
 // 友好的错误提示
 function friendlyHttpError(status, body) {
   const messages = {
@@ -212,7 +224,8 @@ async function startChat(tabId, port, msg) {
   const settings = await getSettings();
 
   // 校验
-  if (!settings.apiKey && !settings.allowHttpLocalhost) {
+  const endpoint = buildEndpoint(settings);
+  if (!settings.apiKey && !(settings.allowHttpLocalhost && isLocalHttpUrl(endpoint))) {
     sendToTab(tabId, {
       type: 'wp:error',
       id: msg.id,
@@ -221,7 +234,6 @@ async function startChat(tabId, port, msg) {
     return;
   }
 
-  const endpoint = buildEndpoint(settings);
   if (!validateUrl(endpoint, settings.allowHttpLocalhost)) {
     sendToTab(tabId, {
       type: 'wp:error',
@@ -465,11 +477,11 @@ async function testConnection(tempSettings) {
     merged.apiKey = settings.apiKey;
   }
 
-  if (!merged.apiKey && !merged.allowHttpLocalhost) {
+  const endpoint = buildEndpoint(merged);
+  if (!merged.apiKey && !(merged.allowHttpLocalhost && isLocalHttpUrl(endpoint))) {
     throw new Error('未设置 API Key');
   }
 
-  const endpoint = buildEndpoint(merged);
   if (!validateUrl(endpoint, merged.allowHttpLocalhost)) {
     throw new Error('API 地址必须使用 HTTPS');
   }
