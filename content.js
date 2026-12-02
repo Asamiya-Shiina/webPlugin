@@ -55,14 +55,23 @@
   }
 
   function savePageFocus() {
-    // 如果浮窗已经有焦点，不要覆盖
+    // 如果已经保存过焦点，不要再保存（保留第一次的记录）
+    if (savedFocus) {
+      console.log('[WP] Focus already saved, keeping it');
+      return;
+    }
+
+    // 如果浮窗已经有焦点，不要保存（但这不应该发生在第一次）
     if (shadow && shadow.activeElement) {
       console.log('[WP] Shadow already has focus, not saving');
       return;
     }
 
     const el = document.activeElement;
-    if (!el || el === document.body || el === host) return;
+    if (!el || el === document.body || el === host) {
+      console.log('[WP] No focusable element to save');
+      return;
+    }
 
     const record = {
       el,
@@ -88,7 +97,7 @@
     }
 
     savedFocus = record;
-    console.log('[WP] Saved page focus:', el.tagName);
+    console.log('[WP] Saved page focus:', el.tagName, el.id || '(no id)');
 
     // 关键：让页面元素失焦，阻止它继续抢焦点
     el.blur();
