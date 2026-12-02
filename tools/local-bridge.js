@@ -194,7 +194,7 @@ function runCli(request, res) {
   if (!prompt.trim()) return writeJson(res, 400, { error: '提示词不能为空' });
 
   const args = provider === 'claude'
-    ? [...cli.args, '--print', '--output-format', 'stream-json', '--include-partial-messages', prompt]
+    ? [...cli.args, '--print', '--verbose', '--output-format', 'stream-json', '--include-partial-messages', prompt]
     : [...cli.args, 'headless', prompt];
 
   res.writeHead(200, {

@@ -24,5 +24,5 @@ build/
 # 界面预览截图与脚本（本地生成，不入库）
 .preview/
 
-# tools
-tools/*
+#图片生成py
+tools/gen_icons.py
