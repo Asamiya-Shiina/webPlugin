@@ -39,7 +39,11 @@ async function onMessage(tabId, port, msg) {
   try {
     switch (msg.type) {
       case 'wp:chat':
-        await startChat(tabId, port, msg);
+        if ((await getSettings()).localEnabled) {
+          await startLocalChat(tabId, msg);
+        } else {
+          await startChat(tabId, port, msg);
+        }
         break;
       case 'wp:local':
         await startLocalChat(tabId, msg);
@@ -48,7 +52,11 @@ async function onMessage(tabId, port, msg) {
         await startLocalChat(tabId, msg, 'ocr');
         break;
       case 'wp:ocr':
-        await startChat(tabId, port, msg, 'ocr');
+        if ((await getSettings()).localEnabled) {
+          await startLocalChat(tabId, msg, 'ocr');
+        } else {
+          await startChat(tabId, port, msg, 'ocr');
+        }
         break;
       case 'wp:cancel':
         cancelChat(msg.id);

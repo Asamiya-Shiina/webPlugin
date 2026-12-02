@@ -98,6 +98,7 @@
       model: settings.model || '',
       baseUrl: settings.baseUrl || '',
       contextMaxChars: settings.contextMaxChars || 8000,
+      localEnabled,
       localProvider: settings.localProvider || 'claude',
       localBridgeUrl: settings.localBridgeUrl || 'http://127.0.0.1:3765'
     });

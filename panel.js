@@ -70,7 +70,9 @@
     ready: true,
     model: '',
     baseUrl: '',
-    contextMaxChars: 8000
+    contextMaxChars: 8000,
+    localEnabled: false,
+    localProvider: 'claude'
   };
 
   const MODE_META = {
@@ -744,6 +746,13 @@
     WP.onStopGeneration && WP.onStopGeneration();
   }
 
+  function getActiveModelLabel() {
+    if (setupState.localEnabled) {
+      return setupState.localProvider === 'dsh' ? 'dsh' : 'Claude Code';
+    }
+    return setupState.model || '未配置模型';
+  }
+
   // ============ 消息渲染 ============
   function addUserMessage(content) {
     const msg = el('div', { class: 'wp-msg-user' },
@@ -756,7 +765,7 @@
   function addAIMessage() {
     const head = el('div', { class: 'wp-msg-ai-head' });
     head.appendChild(icon('sparkle'));
-    head.appendChild(el('span', { text: setupState.model || 'AI' }));
+    head.appendChild(el('span', { text: getActiveModelLabel() }));
 
     const body = el('div', { class: 'wp-msg-ai-body' });
 
@@ -1009,11 +1018,13 @@
         ready: state.ready !== false,
         model: state.model || '',
         baseUrl: state.baseUrl || '',
-        contextMaxChars: state.contextMaxChars || 8000
+        contextMaxChars: state.contextMaxChars || 8000,
+        localEnabled: !!state.localEnabled,
+        localProvider: state.localProvider || 'claude'
       };
 
       if (modelEl) {
-        modelEl.textContent = setupState.model || '本地 CLI';
+        modelEl.textContent = getActiveModelLabel();
       }
 
       // 未配置 → 显示引导；否则按有无消息显示空状态

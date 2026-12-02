@@ -253,7 +253,7 @@ function runCli(request, res) {
   }
 
   const args = provider === 'claude'
-    ? [...cli.args, '--print', '--verbose', '--output-format', 'stream-json', '--include-partial-messages', prompt]
+    ? [...cli.args, '--print', '--verbose', '--permission-mode', 'acceptEdits', '--output-format', 'stream-json', '--include-partial-messages', prompt]
     : [...cli.args, 'headless', prompt];
 
   res.writeHead(200, {
