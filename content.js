@@ -223,17 +223,29 @@
   }
 
   function handlePanelClosed() {
+    console.log('[WP] Panel closed, restoring page focus');
+    console.log('[WP] savedFocus:', savedFocus);
     restorePageFocus();
   }
 
   function restorePageFocus() {
-    if (!savedFocus) return;
+    console.log('[WP] restorePageFocus called, savedFocus:', savedFocus);
+
+    if (!savedFocus) {
+      console.warn('[WP] No saved focus to restore');
+      return;
+    }
 
     const record = savedFocus;
     savedFocus = null;
 
     const target = record.el;
-    if (!target || !target.isConnected) return;
+    console.log('[WP] Target element:', target?.tagName, target?.id, target);
+
+    if (!target || !target.isConnected) {
+      console.warn('[WP] Target element not found or not connected');
+      return;
+    }
 
     try {
       // 重新启用之前禁用的元素
@@ -243,27 +255,35 @@
         console.log('[WP] Re-enabled page input');
       }
 
-      if (target.disabled) return; // 如果本身就是 disabled，不恢复焦点
+      if (target.disabled) {
+        console.warn('[WP] Target is disabled, skipping focus restore');
+        return; // 如果本身就是 disabled，不恢复焦点
+      }
 
+      console.log('[WP] Focusing target element...');
       target.focus({ preventScroll: true });
+      console.log('[WP] Focused, activeElement:', document.activeElement?.tagName);
 
       // 恢复选区
       if (record.selectionStart != null && target.setSelectionRange) {
         target.setSelectionRange(record.selectionStart, record.selectionEnd);
+        console.log('[WP] Restored selection:', record.selectionStart, record.selectionEnd);
       } else if (record.range) {
         const sel = window.getSelection();
         sel.removeAllRanges();
         sel.addRange(record.range);
+        console.log('[WP] Restored range');
       }
 
       // 恢复滚动位置
       if (window.scrollX !== record.scrollX || window.scrollY !== record.scrollY) {
         window.scrollTo(record.scrollX, record.scrollY);
+        console.log('[WP] Restored scroll position');
       }
 
-      console.log('[WP] Restored page focus');
+      console.log('[WP] Restored page focus successfully');
     } catch (err) {
-      console.warn('[WP] Failed to restore focus:', err);
+      console.error('[WP] Failed to restore focus:', err);
     }
   }
 

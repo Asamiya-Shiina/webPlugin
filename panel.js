@@ -355,9 +355,15 @@
 
   // 关闭
   function close() {
+    console.log('[WP Panel] Closing panel');
     hide();
     // 通知 content.js 恢复页面焦点
-    WP.onPanelClosed && WP.onPanelClosed();
+    if (WP.onPanelClosed) {
+      console.log('[WP Panel] Calling onPanelClosed callback');
+      WP.onPanelClosed();
+    } else {
+      console.error('[WP Panel] onPanelClosed callback not set!');
+    }
   }
 
   // Toggle
