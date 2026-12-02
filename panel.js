@@ -615,6 +615,18 @@
     setMode,
     updateContextInfo,
     addMessage,
+    setInputText: (text) => {
+      if (inputEl) {
+        inputEl.value = text;
+        console.log('[WP Panel] Set input text:', text);
+      }
+    },
+    focusInput: () => {
+      if (inputEl) {
+        inputEl.focus();
+        console.log('[WP Panel] Focused input');
+      }
+    },
     startStreamMessage: () => {
       console.log('[WP Panel] Starting stream message');
       streamElements = startStreamMessage();

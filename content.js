@@ -422,8 +422,14 @@
     // 更新上下文信息
     WP.panel.updateContextInfo();
 
-    // 可选：自动在输入框填充一个默认提示
-    // 比如"解释一下"或"总结这段内容"
+    // 在输入框预填充默认提示
+    WP.panel.setInputText('解释一下这段内容');
+
+    // 聚焦输入框，让用户可以修改或直接发送
+    setTimeout(() => {
+      WP.panel.focusInput();
+    }, 100);
+
     console.log('[WP] Use selection setup complete');
   }
 
