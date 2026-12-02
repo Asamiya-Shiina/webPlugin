@@ -580,6 +580,11 @@
     if (WP.onSelectionModeSelected) {
       WP.onSelectionModeSelected(mode === 'selection');
     }
+
+    // 进入截图模式即开始框选（与旧版一致）；按 Esc 取消后可点上下文卡片里的按钮重试
+    if (mode === 'screenshot') {
+      requestRegionSelection();
+    }
   }
 
   function updateModeUI() {
@@ -923,6 +928,13 @@
     }
   }
 
+  // 触发页面框选（截图模式）
+  function requestRegionSelection() {
+    if (WP.onScreenshotModeSelected) {
+      WP.onScreenshotModeSelected();
+    }
+  }
+
   // ============ 主题 ============
   function applyTheme(theme) {
     const resolved = theme === 'dark' ? 'dark' : 'light';
@@ -974,9 +986,7 @@
     showError,
 
     // 触发页框选（截图模式）
-    requestRegionSelection: () => {
-      if (WP.onScreenshotModeSelected) WP.onScreenshotModeSelected();
-    },
+    requestRegionSelection,
 
     // 由 content.js 注入：配置状态、模型名
     setSetupState: (state) => {
