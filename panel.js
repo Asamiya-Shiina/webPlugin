@@ -197,7 +197,8 @@
 
     stopBtn = el('button', {
       class: 'wp-btn wp-btn-secondary',
-      text: '停止',
+      title: '立即终止当前输出',
+      text: '终止',
       onclick: stopGeneration
     });
     stopBtn.style.display = 'none';
@@ -603,6 +604,31 @@
     scrollToBottom();
   }
 
+  // 立即停止本地流式渲染，并保留已经收到的内容。
+  function stopStreamMessage() {
+    if (!streamElements) {
+      streamBuffer = '';
+      sendBtn.disabled = false;
+      stopBtn.style.display = 'none';
+      statusEl.textContent = '已终止';
+      return;
+    }
+
+    const text = streamBuffer;
+    streamBuffer = '';
+    const bubbleMsg = streamElements.pre.parentElement;
+    bubbleMsg.innerHTML = '';
+    if (text) {
+      bubbleMsg.appendChild(WP.markdown.render(text));
+    }
+    streamElements = null;
+
+    sendBtn.disabled = false;
+    stopBtn.style.display = 'none';
+    statusEl.textContent = '已终止';
+    scrollToBottom();
+  }
+
   // 显示错误
   function showError(message) {
     addMessage('assistant', '❌ ' + message);
@@ -687,6 +713,7 @@
       console.log('[WP Panel] Finishing stream, buffer length:', streamBuffer.length);
       finishStreamMessage();
     },
+    stopStreamMessage,
     showError
   };
 })();

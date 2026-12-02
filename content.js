@@ -614,15 +614,20 @@
       return;
     }
 
-    if (currentStreamId) {
-      sendToBackground({
-        type: 'wp:cancel',
-        id: currentStreamId
-      });
-      currentStreamId = null;
-      ocrBuffer = '';
-      WP.panel.setBusy(false, '');
-    }
+    if (!currentStreamId) return;
+
+    const streamId = currentStreamId;
+    currentStreamId = null;
+    ocrBuffer = '';
+
+    // 先停止本地渲染，避免等待后台 Abort 消息造成继续输出。
+    WP.panel.stopStreamMessage?.();
+    WP.panel.setBusy(false, '已终止');
+
+    sendToBackground({
+      type: 'wp:cancel',
+      id: streamId
+    });
   }
 
   // 截图结果处理：裁剪选区后交给视觉模型 OCR。
@@ -633,14 +638,16 @@
     delete window.__WP_PENDING_SCREENSHOT;
     WP.panel.setBusy(true, '正在裁剪截图...');
 
+    const streamId = pending.id;
     WP.extractor.cropImageDataUrl(dataUrl, pending.rect)
       .then((croppedUrl) => WP.extractor.resizeImageDataUrl(croppedUrl, 1600, 0.9))
       .then((imageUrl) => {
+        if (currentStreamId !== streamId) return;
         ocrBuffer = '';
         WP.panel.setBusy(true, '正在 OCR 识别...');
         sendToBackground({
           type: 'wp:ocr',
-          id: currentStreamId,
+          id: streamId,
           messages: [{
             role: 'user',
             content: [
@@ -657,6 +664,7 @@
         });
       })
       .catch((err) => {
+        if (currentStreamId !== streamId) return;
         WP.panel.showError('处理截图失败：' + err.message);
         currentStreamId = null;
         ocrBuffer = '';
